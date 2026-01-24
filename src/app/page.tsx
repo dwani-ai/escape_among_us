@@ -5,6 +5,7 @@ import { useSocket } from '@/hooks/useSocket';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { rooms } from '@/data/rooms';
 import { PlayerColor, InteractiveItem, Question } from '@/lib/types';
+import { saveToLeaderboard, formatTime, LeaderboardEntry } from '@/lib/leaderboard';
 import Lobby from '@/components/Lobby';
 import MultiplayerHUD from '@/components/MultiplayerHUD';
 import AmongUsCharacter from '@/components/AmongUsCharacter';
@@ -20,6 +21,38 @@ import FaceOffWaitingModal from '@/components/FaceOffWaitingModal';
 import CluePanel from '@/components/CluePanel';
 import MobileControls from '@/components/MobileControls';
 import MobileHUD from '@/components/MobileHUD';
+import Leaderboard from '@/components/Leaderboard';
+import Confetti from '@/components/Confetti';
+import ComboDisplay from '@/components/ComboDisplay';
+import QuestionTimer from '@/components/QuestionTimer';
+import PointsPopup from '@/components/PointsPopup';
+import PowerUpsBar, { PowerUpsBarMobile } from '@/components/PowerUpsBar';
+import AchievementNotification from '@/components/AchievementNotification';
+import RewardsModal from '@/components/RewardsModal';
+import { GameStartSettings } from '@/components/Lobby';
+import { 
+  Difficulty, 
+  difficultyPresets, 
+  practiceSettings,
+  getEncouragingMessage,
+  isSessionExpired,
+  loadParentalSettings,
+  saveProgress,
+} from '@/lib/gameSettings';
+import { useSound } from '@/lib/sounds';
+import { 
+  Achievement,
+  updateStats,
+  addPlayedRoom,
+  unlockAchievement,
+} from '@/lib/achievements';
+import {
+  PowerUpType,
+  calculateRewards,
+  grantRewards,
+  PowerUpReward,
+  checkDailyReward,
+} from '@/lib/powerups';
 
 export default function Home() {
   const { t, getRoom: getTranslatedRoom } = useLanguage();
@@ -47,6 +80,61 @@ export default function Home() {
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [showQuizResult, setShowQuizResult] = useState(false);
   const [isAnswerCorrect, setIsAnswerCorrect] = useState(false);
+  
+  // Time tracking and leaderboard
+  const [gameStartTime, setGameStartTime] = useState<number | null>(null);
+  const [elapsedTime, setElapsedTime] = useState(0);
+  const [savedEntry, setSavedEntry] = useState<LeaderboardEntry | null>(null);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  
+  // Combo and visual effects
+  const [combo, setCombo] = useState(0);
+  const [showCombo, setShowCombo] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [pointsEarned, setPointsEarned] = useState(0);
+  const [showPoints, setShowPoints] = useState(false);
+  const [bonusText, setBonusText] = useState('');
+  const [questionStartTime, setQuestionStartTime] = useState<number | null>(null);
+  
+  // Game settings (difficulty & practice mode)
+  const [gameSettings, setGameSettings] = useState<GameStartSettings>({ 
+    difficulty: 'medium', 
+    practiceMode: false 
+  });
+  const [encouragingMessage, setEncouragingMessage] = useState('');
+  const [showSessionWarning, setShowSessionWarning] = useState(false);
+  const [questionsAnswered, setQuestionsAnswered] = useState(0);
+  const [correctAnswers, setCorrectAnswers] = useState(0);
+  
+  // Sound effects
+  const { playSound, startMusic, stopMusic } = useSound();
+  
+  // Achievements
+  const [unlockedAchievement, setUnlockedAchievement] = useState<Achievement | null>(null);
+  const [hintsUsedThisGame, setHintsUsedThisGame] = useState(0);
+  const [perfectRoomsThisGame, setPerfectRoomsThisGame] = useState(0);
+  const [wrongAnswersThisRoom, setWrongAnswersThisRoom] = useState(0);
+  
+  // Power-ups
+  const [activeEffects, setActiveEffects] = useState<PowerUpType[]>([]);
+  const [shieldActive, setShieldActive] = useState(false);
+  const [timeFreezeActive, setTimeFreezeActive] = useState(false);
+  const [doublePointsActive, setDoublePointsActive] = useState(false);
+  const [gameRewards, setGameRewards] = useState<PowerUpReward[]>([]);
+  const [showRewardsModal, setShowRewardsModal] = useState(false);
+  
+  // Get current difficulty settings (with practice mode overrides)
+  const currentSettings = useMemo(() => {
+    const base = difficultyPresets[gameSettings.difficulty];
+    if (gameSettings.practiceMode) {
+      return { ...base, ...practiceSettings };
+    }
+    return base;
+  }, [gameSettings]);
+  
+  // Dynamic values based on settings
+  const QUESTION_TIME_LIMIT = currentSettings.timerSeconds;
+  const maxWrongAnswers = currentSettings.maxLives;
 
   const keysPressed = useRef({ up: false, down: false, left: false, right: false });
   const mobileInput = useRef({ up: false, down: false, left: false, right: false });
@@ -88,6 +176,24 @@ export default function Home() {
     setMounted(true);
   }, []);
 
+  // Start game timer when game begins
+  useEffect(() => {
+    if (gameSession?.status === 'playing' && !gameStartTime) {
+      setGameStartTime(Date.now());
+    }
+  }, [gameSession?.status, gameStartTime]);
+
+  // Update elapsed time every second
+  useEffect(() => {
+    if (!gameStartTime || isFinished) return;
+    
+    const interval = setInterval(() => {
+      setElapsedTime(Math.floor((Date.now() - gameStartTime) / 1000));
+    }, 1000);
+    
+    return () => clearInterval(interval);
+  }, [gameStartTime, isFinished]);
+
   // Handle competition lost event
   useEffect(() => {
     if (competitionLost) {
@@ -102,7 +208,6 @@ export default function Home() {
   const roomOrder = currentPlayer?.roomOrder ?? [0, 1, 2, 3, 4];
   const actualRoomIndex = roomOrder[currentRoomIndex] ?? currentRoomIndex;
   const currentRoom = rooms[actualRoomIndex];
-  const maxWrongAnswers = 3;
 
   // Get translated room content
   const translatedRoom = useMemo(() => {
@@ -121,6 +226,22 @@ export default function Home() {
     if (!translatedRoom) return null;
     return translatedRoom.items[itemId];
   }, [translatedRoom]);
+
+  // Save to leaderboard when game finishes
+  useEffect(() => {
+    if (isFinished && currentPlayer && !savedEntry) {
+      const escaped = currentRoomIndex >= 5 || (currentPlayer.isAlive && currentRoomIndex >= 4);
+      const entry = saveToLeaderboard({
+        name: currentPlayer.name,
+        score: score,
+        timeSeconds: elapsedTime,
+        roomsCompleted: currentRoomIndex,
+        escaped: escaped,
+        color: currentPlayer.color,
+      });
+      setSavedEntry(entry);
+    }
+  }, [isFinished, currentPlayer, score, elapsedTime, currentRoomIndex, savedEntry]);
 
   // Find players in the same actual room (competitors)
   const playersInSameRoom = gameSession?.players.filter(p => {
@@ -291,14 +412,131 @@ export default function Home() {
     if (question) {
       setActiveItem(item);
       setActiveQuestion(question);
+      setQuestionStartTime(Date.now());
+      setShowingHint(false);
+      playSound('click');
     }
   };
 
+  // Power-up handler
+  const handleUsePowerUp = useCallback((type: PowerUpType): boolean => {
+    if (!activeQuestion) return false;
+
+    switch (type) {
+      case 'shield':
+        setShieldActive(true);
+        setActiveEffects(prev => [...prev, 'shield']);
+        return true;
+      
+      case 'timeFreeze':
+        setTimeFreezeActive(true);
+        setActiveEffects(prev => [...prev, 'timeFreeze']);
+        // Auto-disable after 15 seconds
+        setTimeout(() => {
+          setTimeFreezeActive(false);
+          setActiveEffects(prev => prev.filter(e => e !== 'timeFreeze'));
+        }, 15000);
+        return true;
+      
+      case 'freeHint':
+        setShowingHint(true);
+        playSound('click');
+        return true;
+      
+      case 'doublePoints':
+        setDoublePointsActive(true);
+        setActiveEffects(prev => [...prev, 'doublePoints']);
+        return true;
+      
+      case 'skipQuestion':
+        // Treat as correct answer without answering
+        if (activeItem) {
+          setCompletedItems(prev => [...prev, activeItem.id]);
+          const skipPoints = 50; // Reduced points for skip
+          setScore(prev => prev + skipPoints);
+          sendItemCompleted(activeItem.id, score + skipPoints);
+          playSound('correct');
+          
+          // Close quiz
+          setActiveQuestion(null);
+          setActiveItem(null);
+          setShowingHint(false);
+        }
+        return true;
+      
+      case 'extraLife':
+        // Handled differently - increases max lives
+        if (wrongAnswers > 0) {
+          setWrongAnswers(prev => Math.max(0, prev - 1));
+          playSound('powerUp');
+          return true;
+        }
+        return false;
+      
+      default:
+        return false;
+    }
+  }, [activeQuestion, activeItem, score, wrongAnswers, sendItemCompleted, playSound]);
+
   const handleExitRoom = () => {
+    playSound('roomComplete');
+    
+    // Track room for achievements
+    if (currentRoom) {
+      addPlayedRoom(currentRoom.id);
+    }
+    
+    // Check for perfect room (no wrong answers in this room)
+    if (wrongAnswersThisRoom === 0) {
+      const newPerfectRooms = perfectRoomsThisGame + 1;
+      setPerfectRoomsThisGame(newPerfectRooms);
+      const { newAchievements } = updateStats({ perfectRooms: newPerfectRooms });
+      if (newAchievements.length > 0) {
+        playSound('achievement');
+        setUnlockedAchievement(newAchievements[0]);
+      }
+    }
+    setWrongAnswersThisRoom(0); // Reset for next room
+    
     if (currentRoomIndex >= 4) {
       // Finished all rooms!
+      playSound('victory');
       setIsCelebrating(true);
       sendRoomCompleted(5);
+      
+      // Calculate rewards
+      const rewards = calculateRewards(true, score, combo, perfectRoomsThisGame, 5);
+      if (rewards.length > 0) {
+        grantRewards(rewards);
+        setGameRewards(rewards);
+      }
+      
+      // Update achievement stats
+      const { newAchievements } = updateStats({
+        totalGames: 1,
+        totalEscapes: 1,
+        totalQuestions: questionsAnswered,
+        correctAnswers: correctAnswers,
+        totalScore: score,
+      });
+      
+      // Check for no-hints achievement
+      if (hintsUsedThisGame === 0) {
+        const noHintsAchievement = unlockAchievement('no-hints');
+        if (noHintsAchievement) {
+          setTimeout(() => {
+            playSound('achievement');
+            setUnlockedAchievement(noHintsAchievement);
+          }, 2000);
+        }
+      }
+      
+      if (newAchievements.length > 0) {
+        setTimeout(() => {
+          playSound('achievement');
+          setUnlockedAchievement(newAchievements[0]);
+        }, 3000);
+      }
     } else {
       // Move to next room
       setIsTransitioning(true);
@@ -317,16 +555,105 @@ export default function Home() {
 
     const isCorrect = answerIndex === activeQuestion.correctAnswer;
     
+    // Track stats
+    setQuestionsAnswered(prev => prev + 1);
+    if (isCorrect) setCorrectAnswers(prev => prev + 1);
+    
+    // Calculate time taken and speed bonus (only if timer is enabled)
+    const timeTaken = questionStartTime ? (Date.now() - questionStartTime) / 1000 : QUESTION_TIME_LIMIT;
+    const timeRemaining = QUESTION_TIME_LIMIT > 0 ? Math.max(0, QUESTION_TIME_LIMIT - timeTaken) : 0;
+    const speedBonus = QUESTION_TIME_LIMIT > 0 ? Math.floor(timeRemaining * 5) : 0;
+    
+    // Check for "last second" achievement (answered with <1 second left)
+    if (isCorrect && QUESTION_TIME_LIMIT > 0 && timeRemaining > 0 && timeRemaining < 1) {
+      const achievement = unlockAchievement('last-second');
+      if (achievement) {
+        playSound('achievement');
+        setUnlockedAchievement(achievement);
+      }
+    }
+    
     // Show feedback immediately
     setSelectedAnswer(answerIndex);
     setIsAnswerCorrect(isCorrect);
     setShowQuizResult(true);
     
+    // Set encouraging message if enabled
+    if (currentSettings.encouragingMessages) {
+      setEncouragingMessage(getEncouragingMessage(isCorrect ? 'correct' : 'wrong'));
+    }
+    
     if (isCorrect) {
-      const newScore = score + 100 + (showingHint ? 0 : 50);
+      // Play correct sound
+      playSound('correct');
+      
+      // Update combo (only if enabled)
+      const newCombo = currentSettings.comboEnabled ? combo + 1 : 1;
+      if (currentSettings.comboEnabled) {
+        setCombo(newCombo);
+        // Check combo achievements
+        if (newCombo >= 3) playSound('combo');
+        
+        // Update achievement stats for max combo
+        const { newAchievements } = updateStats({ maxCombo: Math.max(newCombo) });
+        if (newAchievements.length > 0) {
+          playSound('achievement');
+          setUnlockedAchievement(newAchievements[0]);
+        }
+      }
+      
+      // Calculate multiplier based on combo
+      let multiplier = currentSettings.comboEnabled 
+        ? (newCombo >= 5 ? 3 : newCombo >= 3 ? 2 : newCombo >= 2 ? 1.5 : 1)
+        : 1;
+      
+      // Apply double points power-up
+      if (doublePointsActive) {
+        multiplier *= 2;
+        setDoublePointsActive(false);
+        setActiveEffects(prev => prev.filter(e => e !== 'doublePoints'));
+      }
+      
+      // Calculate points: base + no-hint bonus + speed bonus, then multiply
+      const basePoints = currentSettings.basePoints;
+      const hintBonus = showingHint ? 0 : (currentSettings.hintPenalty > 0 ? 50 : 0);
+      const rawPoints = basePoints + hintBonus + speedBonus;
+      const totalPoints = Math.floor(rawPoints * multiplier);
+      
+      const newScore = score + totalPoints;
       setScore(newScore);
       setCompletedItems(prev => [...prev, activeItem.id]);
       sendItemCompleted(activeItem.id, newScore);
+      
+      // Check for fast answer (under 5 seconds) for achievement tracking
+      if (timeTaken < 5) {
+        const { newAchievements } = updateStats({ fastAnswers: 1 });
+        if (newAchievements.length > 0 && !unlockedAchievement) {
+          playSound('achievement');
+          setUnlockedAchievement(newAchievements[0]);
+        }
+      }
+      
+      // Show visual effects
+      setShowConfetti(true);
+      setPointsEarned(totalPoints);
+      setBonusText(
+        currentSettings.comboEnabled && multiplier > 1 
+          ? `${multiplier}x Combo! ${speedBonus > 0 ? `+${speedBonus} Speed Bonus!` : ''}`
+          : speedBonus > 30 
+            ? `+${speedBonus} Speed Bonus!` 
+            : ''
+      );
+      setShowPoints(true);
+      setShowCombo(currentSettings.comboEnabled && newCombo >= 2);
+      
+      // Reset visual effects
+      setTimeout(() => {
+        setShowConfetti(false);
+        setShowPoints(false);
+        setShowCombo(false);
+        setEncouragingMessage('');
+      }, 2000);
       
       // Close quiz after showing result
       setTimeout(() => {
@@ -335,30 +662,113 @@ export default function Home() {
         setShowingHint(false);
         setSelectedAnswer(null);
         setShowQuizResult(false);
+        setQuestionStartTime(null);
       }, 1500);
+    } else {
+      // Play wrong sound
+      playSound('wrong');
+      setWrongAnswersThisRoom(prev => prev + 1);
+      
+      // Reset combo on wrong answer
+      if (currentSettings.comboEnabled) setCombo(0);
+      
+      // Check for shield power-up
+      if (shieldActive) {
+        setShieldActive(false);
+        setActiveEffects(prev => prev.filter(e => e !== 'shield'));
+        // Shield absorbed the wrong answer - don't count it
+        setTimeout(() => {
+          setSelectedAnswer(null);
+          setShowQuizResult(false);
+          setEncouragingMessage('');
+        }, 1500);
+        return;
+      }
+      
+      // In practice mode, don't lose lives
+      if (gameSettings.practiceMode) {
+        // Show correct answer for learning
+        setTimeout(() => {
+          setSelectedAnswer(null);
+          setShowQuizResult(false);
+          setEncouragingMessage('');
+        }, 2500); // Longer delay to read the correct answer
+      } else {
+        const newWrong = wrongAnswers + 1;
+        setWrongAnswers(newWrong);
+        sendWrongAnswer(newWrong);
+
+        if (newWrong >= maxWrongAnswers) {
+          // Show ejection after feedback
+          playSound('ejection');
+          setTimeout(() => {
+            setActiveQuestion(null);
+            setActiveItem(null);
+            setSelectedAnswer(null);
+            setShowQuizResult(false);
+            setQuestionStartTime(null);
+            setEncouragingMessage('');
+            setIsEjecting(true);
+          }, 2000);
+        } else {
+          // Reset feedback after showing wrong answer (allow retry)
+          setTimeout(() => {
+            setSelectedAnswer(null);
+            setShowQuizResult(false);
+            setEncouragingMessage('');
+          }, 1500);
+        }
+      }
+    }
+  };
+
+  // Handle time running out
+  const handleTimeUp = useCallback(() => {
+    if (!activeQuestion || !activeItem || showQuizResult) return;
+    if (QUESTION_TIME_LIMIT === 0) return; // No timer, shouldn't fire
+    
+    // Treat as wrong answer
+    setSelectedAnswer(-1); // No selection
+    setIsAnswerCorrect(false);
+    setShowQuizResult(true);
+    if (currentSettings.comboEnabled) setCombo(0); // Reset combo
+    
+    // Set encouraging message
+    if (currentSettings.encouragingMessages) {
+      setEncouragingMessage("Time's up! Don't worry, you'll get the next one! ⏰");
+    }
+    
+    // In practice mode, don't lose lives
+    if (gameSettings.practiceMode) {
+      setTimeout(() => {
+        setSelectedAnswer(null);
+        setShowQuizResult(false);
+        setEncouragingMessage('');
+      }, 2500);
     } else {
       const newWrong = wrongAnswers + 1;
       setWrongAnswers(newWrong);
       sendWrongAnswer(newWrong);
 
       if (newWrong >= maxWrongAnswers) {
-        // Show ejection after feedback
         setTimeout(() => {
           setActiveQuestion(null);
           setActiveItem(null);
           setSelectedAnswer(null);
           setShowQuizResult(false);
+          setQuestionStartTime(null);
+          setEncouragingMessage('');
           setIsEjecting(true);
         }, 2000);
       } else {
-        // Reset feedback after showing wrong answer (allow retry)
         setTimeout(() => {
           setSelectedAnswer(null);
           setShowQuizResult(false);
+          setEncouragingMessage('');
         }, 1500);
       }
     }
-  };
+  }, [activeQuestion, activeItem, showQuizResult, wrongAnswers, maxWrongAnswers, sendWrongAnswer, QUESTION_TIME_LIMIT, currentSettings, gameSettings.practiceMode]);
 
   const handleEjectionComplete = () => {
     setIsEjecting(false);
@@ -418,9 +828,15 @@ export default function Home() {
         gameSession={gameSession}
         playerId={playerId}
         error={error}
-        onCreateGame={(name, color) => createGame(name, color)}
+        onCreateGame={(name, color, settings) => {
+          setGameSettings(settings);
+          createGame(name, color);
+        }}
         onJoinGame={(code, name, color) => joinGame(code, name, color)}
-        onStartSinglePlayer={(name, color) => startSinglePlayer(name, color)}
+        onStartSinglePlayer={(name, color, settings) => {
+          setGameSettings(settings);
+          startSinglePlayer(name, color);
+        }}
         onToggleReady={toggleReady}
         onStartGame={startGame}
         onLeaveGame={leaveGame}
@@ -436,75 +852,112 @@ export default function Home() {
 
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
-        <div className="bg-slate-800/90 backdrop-blur rounded-3xl p-8 max-w-md w-full text-center">
-          <div className="mb-6">
+        <div className="bg-slate-800/90 backdrop-blur rounded-3xl p-6 md:p-8 max-w-md w-full text-center">
+          <div className="mb-4 md:mb-6">
             <AmongUsCharacter
               color={currentPlayer?.color || 'red'}
-              size={120}
+              size={100}
               isAlive={escaped}
             />
           </div>
 
-          <h1 className={`text-4xl font-black mb-4 ${
+          <h1 className={`text-3xl md:text-4xl font-black mb-2 ${
             escaped ? 'text-green-400' : 'text-red-400'
           }`}>
-            {escaped ? '🎉 ESCAPED!' : '💀 EJECTED!'}
+            {escaped ? `🎉 ${t.escaped}` : `💀 ${t.ejectedResult}`}
           </h1>
 
           {wasEjectedByCompetition && (
-            <p className="text-orange-400 mb-4">
+            <p className="text-orange-400 mb-4 text-sm">
               {competitionWinner} completed the room first!
             </p>
           )}
 
-          <div className="bg-slate-900/50 rounded-xl p-4 mb-6">
-            <div className="grid grid-cols-2 gap-4">
+          {/* Stats grid */}
+          <div className="bg-slate-900/50 rounded-xl p-4 mb-4">
+            <div className="grid grid-cols-3 gap-3">
               <div>
-                <p className="text-slate-400 text-sm">Score</p>
-                <p className="text-2xl font-bold text-yellow-400">{score}</p>
+                <p className="text-slate-400 text-xs">{t.score}</p>
+                <p className="text-xl md:text-2xl font-bold text-yellow-400">{score}</p>
               </div>
               <div>
-                <p className="text-slate-400 text-sm">Rooms</p>
-                <p className="text-2xl font-bold text-white">{currentRoomIndex + (escaped ? 1 : 0)}/5</p>
+                <p className="text-slate-400 text-xs">Time</p>
+                <p className="text-xl md:text-2xl font-bold text-cyan-400 font-mono">{formatTime(elapsedTime)}</p>
+              </div>
+              <div>
+                <p className="text-slate-400 text-xs">{t.room}</p>
+                <p className="text-xl md:text-2xl font-bold text-white">{currentRoomIndex + (escaped ? 1 : 0)}/5</p>
               </div>
             </div>
           </div>
+
+          {/* Saved to leaderboard indicator */}
+          {savedEntry && (
+            <div className="mb-4 p-3 bg-yellow-500/20 border border-yellow-500/50 rounded-xl">
+              <p className="text-yellow-400 text-sm font-medium">
+                🏆 Score saved to leaderboard!
+              </p>
+            </div>
+          )}
 
           {/* Other players status */}
-          <div className="mb-6">
-            <p className="text-slate-400 text-sm mb-3">Other Players</p>
-            <div className="flex justify-center gap-4 flex-wrap">
-              {gameSession.players
-                .filter(p => p.id !== playerId)
-                .map(p => (
-                  <div key={p.id} className="text-center">
-                    <AmongUsCharacter color={p.color} size={40} isAlive={p.isAlive} />
-                    <p className="text-xs text-white mt-1">{p.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {p.currentRoomIndex >= 5 ? '🏆 Escaped' : p.isAlive ? `Room ${p.currentRoomIndex + 1}` : '💀 Ejected'}
-                    </p>
-                  </div>
-                ))}
+          {gameSession.players.filter(p => p.id !== playerId).length > 0 && (
+            <div className="mb-4">
+              <p className="text-slate-400 text-xs mb-2">Other Players</p>
+              <div className="flex justify-center gap-3 flex-wrap">
+                {gameSession.players
+                  .filter(p => p.id !== playerId)
+                  .map(p => (
+                    <div key={p.id} className="text-center">
+                      <AmongUsCharacter color={p.color} size={32} isAlive={p.isAlive} />
+                      <p className="text-xs text-white mt-1">{p.name}</p>
+                      <p className="text-xs text-slate-500">
+                        {p.currentRoomIndex >= 5 ? '🏆' : p.isAlive ? `R${p.currentRoomIndex + 1}` : '💀'}
+                      </p>
+                    </div>
+                  ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          <button
-            onClick={() => {
-              leaveGame();
-              setIsFinished(false);
-              setIsCompetitionLost(false);
-              setCompetitionWinner('');
-              setWrongAnswers(0);
-              setScore(0);
-              setCurrentRoomIndex(0);
-              setCompletedItems([]);
-              setLocalPosition({ x: 15, y: 70 });
-            }}
-            className="w-full py-4 rounded-xl font-bold text-lg bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white transition-all duration-200 hover:scale-105"
-          >
-            🏠 Back to Lobby
-          </button>
+          {/* Action buttons */}
+          <div className="space-y-3">
+            <button
+              onClick={() => setShowLeaderboard(true)}
+              className="w-full py-3 rounded-xl font-bold text-base bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-400 transition-all border border-yellow-500/50"
+            >
+              🏆 View Leaderboard
+            </button>
+
+            <button
+              onClick={() => {
+                leaveGame();
+                setIsFinished(false);
+                setIsCompetitionLost(false);
+                setCompetitionWinner('');
+                setWrongAnswers(0);
+                setScore(0);
+                setCurrentRoomIndex(0);
+                setCompletedItems([]);
+                setLocalPosition({ x: 15, y: 70 });
+                setGameStartTime(null);
+                setElapsedTime(0);
+                setSavedEntry(null);
+              }}
+              className="w-full py-3 rounded-xl font-bold text-base bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white transition-all duration-200 hover:scale-[1.02]"
+            >
+              🏠 {t.backToLobby}
+            </button>
+          </div>
         </div>
+
+        {/* Leaderboard modal */}
+        {showLeaderboard && (
+          <Leaderboard 
+            onClose={() => setShowLeaderboard(false)} 
+            highlightEntryId={savedEntry?.id}
+          />
+        )}
       </div>
     );
   }
@@ -527,6 +980,7 @@ export default function Home() {
               maxWrongAnswers={maxWrongAnswers}
               gameCode={gameSession.code}
               score={score}
+              elapsedTime={elapsedTime}
             />
           </div>
 
@@ -819,19 +1273,81 @@ export default function Home() {
                 <div className="flex-1 min-w-0">
                   <h3 className="text-base md:text-lg font-bold text-white truncate">{displayItemName}</h3>
                 </div>
-                {/* Lives indicator */}
-                <div className="flex gap-0.5">
-                  {[...Array(maxWrongAnswers)].map((_, i) => (
-                    <span key={i} className={`text-base md:text-xl transition-all duration-300 ${
-                      i < maxWrongAnswers - wrongAnswers 
-                        ? '' 
-                        : 'grayscale opacity-40'
-                    } ${showQuizResult && !isAnswerCorrect && i === maxWrongAnswers - wrongAnswers ? 'animate-pulse scale-125' : ''}`}>
-                      {i < maxWrongAnswers - wrongAnswers ? '❤️' : '🖤'}
-                    </span>
-                  ))}
-                </div>
+                {/* Lives indicator - hide in practice mode or show all hearts */}
+                {gameSettings.practiceMode ? (
+                  <div className="px-2 py-1 bg-cyan-500/20 rounded-full">
+                    <span className="text-xs text-cyan-400 font-medium">∞ Lives</span>
+                  </div>
+                ) : (
+                  <div className="flex gap-0.5">
+                    {[...Array(Math.min(maxWrongAnswers, 5))].map((_, i) => (
+                      <span key={i} className={`text-base md:text-xl transition-all duration-300 ${
+                        i < maxWrongAnswers - wrongAnswers 
+                          ? '' 
+                          : 'grayscale opacity-40'
+                      } ${showQuizResult && !isAnswerCorrect && i === maxWrongAnswers - wrongAnswers ? 'animate-pulse scale-125' : ''}`}>
+                        {i < maxWrongAnswers - wrongAnswers ? '❤️' : '🖤'}
+                      </span>
+                    ))}
+                    {maxWrongAnswers > 5 && (
+                      <span className="text-xs text-slate-400 ml-1">+{maxWrongAnswers - 5}</span>
+                    )}
+                  </div>
+                )}
               </div>
+
+              {/* Power-ups bar */}
+              {!showQuizResult && (
+                <div className="mb-3 hidden md:block">
+                  <PowerUpsBar
+                    onUsePowerUp={handleUsePowerUp}
+                    disabled={showQuizResult}
+                    activeEffects={activeEffects}
+                  />
+                </div>
+              )}
+
+              {/* Timer - only shown when timer is enabled */}
+              {QUESTION_TIME_LIMIT > 0 && !showQuizResult && !timeFreezeActive && (
+                <div className="mb-3">
+                  <QuestionTimer
+                    duration={QUESTION_TIME_LIMIT}
+                    isActive={!!activeQuestion && !showQuizResult && !timeFreezeActive}
+                    onTimeUp={handleTimeUp}
+                    isPaused={showQuizResult || timeFreezeActive}
+                  />
+                </div>
+              )}
+
+              {/* Time Freeze indicator */}
+              {timeFreezeActive && !showQuizResult && (
+                <div className="mb-3 p-2 bg-cyan-500/20 border border-cyan-500/50 rounded-lg text-center animate-pulse">
+                  <span className="text-cyan-400 text-sm font-bold">⏸️ TIME FROZEN! (15s)</span>
+                </div>
+              )}
+
+              {/* Shield indicator */}
+              {shieldActive && !showQuizResult && (
+                <div className="mb-3 p-2 bg-blue-500/20 border border-blue-500/50 rounded-lg text-center">
+                  <span className="text-blue-400 text-sm font-bold">🛡️ Shield Active - Next wrong answer protected!</span>
+                </div>
+              )}
+
+              {/* Double Points indicator */}
+              {doublePointsActive && !showQuizResult && (
+                <div className="mb-3 p-2 bg-purple-500/20 border border-purple-500/50 rounded-lg text-center animate-pulse">
+                  <span className="text-purple-400 text-sm font-bold">✨ 2x POINTS on this question!</span>
+                </div>
+              )}
+
+              {/* Combo indicator - only shown when combo is enabled */}
+              {currentSettings.comboEnabled && combo >= 2 && !showQuizResult && (
+                <div className="mb-3 text-center">
+                  <span className="inline-flex items-center gap-1 px-3 py-1 bg-gradient-to-r from-orange-500/20 to-red-500/20 border border-orange-500/50 rounded-full text-orange-400 text-sm font-bold">
+                    🔥 {combo}x Streak! (x{combo >= 5 ? '3' : combo >= 3 ? '2' : '1.5'} Multiplier)
+                  </span>
+                </div>
+              )}
 
               {/* Competition warning */}
               {playersInSameRoom.length > 0 && !showQuizResult && (
@@ -842,22 +1358,49 @@ export default function Home() {
                 </div>
               )}
 
+              {/* Practice Mode Banner */}
+              {gameSettings.practiceMode && !showQuizResult && (
+                <div className="mb-3 p-2 bg-cyan-500/20 border border-cyan-500/50 rounded-lg">
+                  <p className="text-cyan-400 text-xs md:text-sm text-center font-medium">
+                    📚 Practice Mode - No lives lost, learn at your pace!
+                  </p>
+                </div>
+              )}
+
               {/* Result feedback banner */}
               {showQuizResult && (
                 <div className={`mb-3 p-2 md:p-3 rounded-xl text-center font-bold text-base md:text-lg ${
                   isAnswerCorrect 
-                    ? 'bg-green-500/20 border-2 border-green-500 text-green-400' 
-                    : 'bg-red-500/20 border-2 border-red-500 text-red-400'
+                    ? 'bg-green-500/20 border-2 border-green-500 text-green-400 animate-correct-glow' 
+                    : 'bg-red-500/20 border-2 border-red-500 text-red-400 animate-wrong-shake'
                 }`}>
                   {isAnswerCorrect ? (
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="text-xl md:text-2xl">✅</span>
-                      <span>{t.correct} +{100 + (showingHint ? 0 : 50)} pts!</span>
+                    <div className="flex flex-col items-center justify-center gap-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl md:text-2xl">✅</span>
+                        <span>{encouragingMessage || t.correct} +{pointsEarned} pts!</span>
+                      </div>
+                      {bonusText && <span className="text-xs text-yellow-400">{bonusText}</span>}
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="text-xl md:text-2xl">❌</span>
-                      <span>{wrongAnswers >= maxWrongAnswers ? t.ejected : `${maxWrongAnswers - wrongAnswers} ${t.livesLeft}`}</span>
+                    <div className="flex flex-col items-center justify-center gap-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl md:text-2xl">{gameSettings.practiceMode ? '📚' : '❌'}</span>
+                        <span>
+                          {selectedAnswer === -1 
+                            ? "Time's up!" 
+                            : gameSettings.practiceMode 
+                              ? (encouragingMessage || "That's okay! Check the correct answer above!")
+                              : wrongAnswers >= maxWrongAnswers 
+                                ? t.ejected 
+                                : `${maxWrongAnswers - wrongAnswers} ${t.livesLeft}`}
+                        </span>
+                      </div>
+                      {currentSettings.showCorrectAnswer && !isAnswerCorrect && (
+                        <span className="text-xs text-slate-300 mt-1">
+                          The correct answer is highlighted in green ↑
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -914,12 +1457,18 @@ export default function Home() {
               {!showQuizResult && (
                 <div className="border-t border-slate-700 pt-3 md:pt-4">
                   <button
-                    onClick={() => setShowingHint(!showingHint)}
+                    onClick={() => {
+                      if (!showingHint) {
+                        setHintsUsedThisGame(prev => prev + 1);
+                        playSound('click');
+                      }
+                      setShowingHint(!showingHint);
+                    }}
                     className="flex items-center gap-2 text-amber-400 active:text-amber-300 transition-colors w-full justify-center md:justify-start p-2 md:p-0 rounded-lg md:rounded-none bg-amber-500/10 md:bg-transparent"
                   >
                     <span className="text-lg md:text-xl">💡</span>
                     <span className="text-sm font-medium">
-                      {showingHint ? t.hideHint : t.needHint} (-50 pts)
+                      {showingHint ? t.hideHint : t.needHint} {currentSettings.hintPenalty > 0 ? `(-${currentSettings.hintPenalty} pts)` : '(Free!)'}
                     </span>
                   </button>
 
@@ -1055,6 +1604,11 @@ export default function Home() {
         />
       )}
 
+      {/* Visual Effects */}
+      <Confetti active={showConfetti} />
+      <ComboDisplay streak={combo} multiplier={combo >= 5 ? 3 : combo >= 3 ? 2 : combo >= 2 ? 1.5 : 1} show={showCombo} />
+      <PointsPopup points={pointsEarned} bonusText={bonusText} show={showPoints} isPositive={true} />
+
       {/* Ejection Animation (wrong answers) */}
       {isEjecting && currentPlayer && (
         <EjectionAnimation
@@ -1085,7 +1639,30 @@ export default function Home() {
             direction: 'right',
             score: p.id === playerId ? score : p.score,
           }))}
-          onComplete={handleVictoryComplete}
+          onComplete={() => {
+            handleVictoryComplete();
+            // Show rewards after victory
+            if (gameRewards.length > 0) {
+              setTimeout(() => setShowRewardsModal(true), 500);
+            }
+          }}
+        />
+      )}
+
+      {/* Achievement Notification */}
+      <AchievementNotification
+        achievement={unlockedAchievement}
+        onClose={() => setUnlockedAchievement(null)}
+      />
+
+      {/* Rewards Modal */}
+      {showRewardsModal && (
+        <RewardsModal
+          rewards={gameRewards}
+          onClose={() => {
+            setShowRewardsModal(false);
+            setGameRewards([]);
+          }}
         />
       )}
 

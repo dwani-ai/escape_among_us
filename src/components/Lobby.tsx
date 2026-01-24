@@ -1,20 +1,38 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PlayerColor } from '@/lib/types';
 import { GameSession } from '@/lib/multiplayerTypes';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { 
+  Difficulty, 
+  loadParentalSettings, 
+  ParentalSettings,
+  startSession 
+} from '@/lib/gameSettings';
 import AmongUsCharacter from './AmongUsCharacter';
 import LanguageSelector from './LanguageSelector';
+import Leaderboard from './Leaderboard';
+import DifficultySelector from './DifficultySelector';
+import ParentalControls from './ParentalControls';
+import AchievementsGallery from './AchievementsGallery';
+import SoundSettings from './SoundSettings';
+import { checkDailyReward, PowerUpReward } from '@/lib/powerups';
+import { getTotalAchievementPoints, getAchievementProgressPercent } from '@/lib/achievements';
+
+export interface GameStartSettings {
+  difficulty: Difficulty;
+  practiceMode: boolean;
+}
 
 interface LobbyProps {
   isConnected: boolean;
   gameSession: GameSession | null;
   playerId: string | null;
   error: string | null;
-  onCreateGame: (name: string, color: PlayerColor) => void;
+  onCreateGame: (name: string, color: PlayerColor, settings: GameStartSettings) => void;
   onJoinGame: (code: string, name: string, color: PlayerColor) => void;
-  onStartSinglePlayer: (name: string, color: PlayerColor) => void;
+  onStartSinglePlayer: (name: string, color: PlayerColor, settings: GameStartSettings) => void;
   onToggleReady: () => void;
   onStartGame: () => void;
   onLeaveGame: () => void;
@@ -41,6 +59,49 @@ export const Lobby: React.FC<LobbyProps> = ({
   const [playerName, setPlayerName] = useState('');
   const [selectedColor, setSelectedColor] = useState<PlayerColor>('red');
   const [gameCode, setGameCode] = useState('');
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [showParentalControls, setShowParentalControls] = useState(false);
+  const [showAchievements, setShowAchievements] = useState(false);
+  const [dailyReward, setDailyReward] = useState<PowerUpReward | null>(null);
+  const [achievementPoints, setAchievementPoints] = useState(0);
+  const [achievementProgress, setAchievementProgress] = useState(0);
+  
+  // Game settings
+  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
+  const [practiceMode, setPracticeMode] = useState(false);
+  const [parentalSettings, setParentalSettings] = useState<ParentalSettings | null>(null);
+
+  // Load parental settings on mount
+  useEffect(() => {
+    setParentalSettings(loadParentalSettings());
+  }, [showParentalControls]);
+
+  // Check for daily reward and load achievement stats
+  useEffect(() => {
+    const reward = checkDailyReward();
+    if (reward) {
+      setDailyReward(reward);
+    }
+    setAchievementPoints(getTotalAchievementPoints());
+    setAchievementProgress(getAchievementProgressPercent());
+  }, []);
+
+  // Apply parental restrictions
+  useEffect(() => {
+    if (parentalSettings) {
+      // Force practice mode if set
+      if (parentalSettings.practiceOnly) {
+        setPracticeMode(true);
+      }
+      // Restrict max difficulty
+      const difficultyOrder: Difficulty[] = ['easy', 'medium', 'hard'];
+      const maxIndex = difficultyOrder.indexOf(parentalSettings.maxDifficulty);
+      const currentIndex = difficultyOrder.indexOf(difficulty);
+      if (currentIndex > maxIndex) {
+        setDifficulty(parentalSettings.maxDifficulty);
+      }
+    }
+  }, [parentalSettings, difficulty]);
 
   const isHost = gameSession?.hostId === playerId;
   const currentPlayer = gameSession?.players.find(p => p.id === playerId);
@@ -52,19 +113,22 @@ export const Lobby: React.FC<LobbyProps> = ({
 
   const handleCreate = () => {
     if (playerName.trim()) {
-      onCreateGame(playerName.trim(), selectedColor);
+      startSession();
+      onCreateGame(playerName.trim(), selectedColor, { difficulty, practiceMode });
     }
   };
 
   const handleJoin = () => {
     if (playerName.trim() && gameCode.trim()) {
+      startSession();
       onJoinGame(gameCode.trim(), playerName.trim(), selectedColor);
     }
   };
 
   const handleSinglePlayer = () => {
     if (playerName.trim()) {
-      onStartSinglePlayer(playerName.trim(), selectedColor);
+      startSession();
+      onStartSinglePlayer(playerName.trim(), selectedColor, { difficulty, practiceMode });
     }
   };
 
@@ -273,8 +337,60 @@ export const Lobby: React.FC<LobbyProps> = ({
               {isConnected ? t.online : t.connecting}
             </div>
 
+            {/* Daily Reward Banner */}
+            {dailyReward && (
+              <div className="mt-4 p-3 bg-gradient-to-r from-yellow-500/20 to-amber-500/20 border border-yellow-500/50 rounded-xl animate-bounce-in">
+                <div className="flex items-center gap-3">
+                  <span className="text-3xl">🎁</span>
+                  <div>
+                    <p className="text-yellow-400 font-bold text-sm">Daily Reward!</p>
+                    <p className="text-white text-xs">You received: {dailyReward.type === 'shield' ? '🛡️ Shield' : dailyReward.type === 'freeHint' ? '💡 Free Hint' : '⏸️ Time Freeze'}</p>
+                  </div>
+                  <button 
+                    onClick={() => setDailyReward(null)}
+                    className="ml-auto text-slate-400 hover:text-white"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Bottom buttons */}
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                onClick={() => setShowLeaderboard(true)}
+                className="py-3 rounded-xl font-bold text-sm bg-slate-800/80 hover:bg-slate-700/80 text-yellow-400 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
+              >
+                <span className="mr-1">🏆</span>
+                Leaderboard
+              </button>
+              <button
+                onClick={() => setShowAchievements(true)}
+                className="py-3 rounded-xl font-bold text-sm bg-slate-800/80 hover:bg-slate-700/80 text-purple-400 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
+              >
+                <span className="mr-1">🏅</span>
+                Achievements
+                {achievementProgress > 0 && (
+                  <span className="ml-1 text-xs text-slate-400">({achievementProgress}%)</span>
+                )}
+              </button>
+            </div>
+
+            {/* Settings row */}
+            <div className="mt-3 flex gap-3 items-center justify-between">
+              <SoundSettings compact />
+              <button
+                onClick={() => setShowParentalControls(true)}
+                className="py-2 px-3 rounded-xl font-bold text-sm bg-slate-800/80 hover:bg-slate-700/80 text-slate-400 hover:text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
+                title="Parental Controls"
+              >
+                👨‍👩‍👧
+              </button>
+            </div>
+
             {/* Game features */}
-            <div className="mt-8 grid grid-cols-3 gap-2 text-center">
+            <div className="mt-6 grid grid-cols-3 gap-2 text-center">
               <div className="bg-slate-800/50 rounded-xl p-3">
                 <div className="text-2xl mb-1">🏠</div>
                 <div className="text-xs text-slate-400">{t.rooms}</div>
@@ -289,6 +405,21 @@ export const Lobby: React.FC<LobbyProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {/* Leaderboard Modal */}
+        {showLeaderboard && (
+          <Leaderboard onClose={() => setShowLeaderboard(false)} />
+        )}
+
+        {/* Parental Controls Modal */}
+        {showParentalControls && (
+          <ParentalControls onClose={() => setShowParentalControls(false)} />
+        )}
+
+        {/* Achievements Gallery Modal */}
+        {showAchievements && (
+          <AchievementsGallery onClose={() => setShowAchievements(false)} />
         )}
 
         {/* Single Player Setup */}
@@ -344,6 +475,20 @@ export const Lobby: React.FC<LobbyProps> = ({
                 </div>
               </div>
 
+              {/* Difficulty & Practice Mode */}
+              <div className="pt-2 border-t border-slate-700">
+                <DifficultySelector
+                  selected={difficulty}
+                  onSelect={setDifficulty}
+                  practiceMode={practiceMode}
+                  onPracticeModeChange={(enabled) => {
+                    if (parentalSettings?.practiceOnly) return; // Can't disable if forced
+                    setPracticeMode(enabled);
+                  }}
+                  maxDifficulty={parentalSettings?.maxDifficulty || 'hard'}
+                />
+              </div>
+
               <button
                 onClick={handleSinglePlayer}
                 disabled={!playerName.trim()}
@@ -353,7 +498,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                     : 'bg-slate-600 text-slate-400 cursor-not-allowed'
                 }`}
               >
-                🚀 {t.startGame}
+                {practiceMode ? '📚' : '🚀'} {practiceMode ? t.startPractice || 'Start Practice' : t.startGame}
               </button>
             </div>
           </div>

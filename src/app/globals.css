@@ -766,3 +766,121 @@ kbd {
 .player-character {
   transition: left 0.1s linear, top 0.1s linear;
 }
+
+/* ========== MOBILE STYLES ========== */
+
+/* Prevent text selection on touch */
+.touch-none {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Mobile viewport fixes */
+@media (max-width: 768px) {
+  /* Prevent overscroll/bounce on iOS */
+  html, body {
+    overscroll-behavior: none;
+    -webkit-overflow-scrolling: auto;
+  }
+  
+  /* Game canvas adjustments for mobile */
+  .game-canvas-mobile {
+    height: 50vh !important;
+    min-height: 300px;
+    max-height: 450px;
+  }
+  
+  /* Smaller characters on mobile */
+  .mobile-character {
+    transform: scale(0.8);
+  }
+  
+  /* HUD adjustments for mobile */
+  .mobile-hud {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+  }
+  
+  .mobile-hud > * {
+    padding: 0.25rem 0.5rem;
+  }
+  
+  /* Quiz modal mobile adjustments */
+  .mobile-quiz {
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  
+  .mobile-quiz button {
+    padding: 0.75rem;
+    font-size: 0.875rem;
+  }
+  
+  /* Room banner smaller on mobile */
+  .room-banner-mobile {
+    font-size: 0.875rem;
+    padding: 0.375rem 0.75rem;
+  }
+  
+  /* Interaction prompts above mobile controls */
+  .interaction-prompt-mobile {
+    bottom: 180px !important;
+  }
+  
+  /* Controls hint hidden on mobile (we have touch controls) */
+  .desktop-controls-hint {
+    display: none !important;
+  }
+}
+
+/* Landscape mobile adjustments */
+@media (max-width: 768px) and (orientation: landscape) {
+  .game-canvas-mobile {
+    height: 70vh !important;
+    max-height: none;
+  }
+  
+  /* Move mobile controls to sides in landscape */
+  .mobile-controls-landscape {
+    position: fixed;
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  
+  .mobile-controls-landscape .dpad {
+    left: 1rem;
+  }
+  
+  .mobile-controls-landscape .action-btn {
+    right: 1rem;
+  }
+}
+
+/* Touch feedback */
+@media (hover: none) {
+  button:active {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  
+  /* Larger tap targets for mobile */
+  .tap-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Safe area insets for notched devices */
+@supports (padding: max(0px)) {
+  .safe-area-bottom {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  
+  .safe-area-top {
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+  }
+}

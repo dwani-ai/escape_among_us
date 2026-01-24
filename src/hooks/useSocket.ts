@@ -71,6 +71,7 @@ interface UseSocketReturn {
   // Actions
   createGame: (playerName: string, playerColor: string) => void;
   joinGame: (gameCode: string, playerName: string, playerColor: string) => void;
+  startSinglePlayer: (playerName: string, playerColor: string) => void;
   toggleReady: () => void;
   startGame: () => void;
   sendMovement: (position: { x: number; y: number }, direction: string) => void;
@@ -271,6 +272,12 @@ export function useSocket(): UseSocketReturn {
     }
   }, []);
 
+  const startSinglePlayer = useCallback((playerName: string, playerColor: string) => {
+    if (socketRef.current) {
+      socketRef.current.emit('start-single-player', { playerName, playerColor });
+    }
+  }, []);
+
   const toggleReady = useCallback(() => {
     if (socketRef.current && gameCodeRef.current) {
       socketRef.current.emit('player-ready', { gameCode: gameCodeRef.current });
@@ -387,6 +394,7 @@ export function useSocket(): UseSocketReturn {
     faceOffCompleted,
     createGame,
     joinGame,
+    startSinglePlayer,
     toggleReady,
     startGame,
     sendMovement,

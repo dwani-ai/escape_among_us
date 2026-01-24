@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSocket } from '@/hooks/useSocket';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { rooms } from '@/data/rooms';
 import { PlayerColor, InteractiveItem, Question } from '@/lib/types';
 import Lobby from '@/components/Lobby';
@@ -17,8 +18,11 @@ import FaceOffQuestionModal from '@/components/FaceOffQuestionModal';
 import FaceOffResultModal from '@/components/FaceOffResultModal';
 import FaceOffWaitingModal from '@/components/FaceOffWaitingModal';
 import CluePanel from '@/components/CluePanel';
+import MobileControls from '@/components/MobileControls';
+import MobileHUD from '@/components/MobileHUD';
 
 export default function Home() {
+  const { t, getRoom: getTranslatedRoom } = useLanguage();
   const [mounted, setMounted] = useState(false);
   const [localPosition, setLocalPosition] = useState({ x: 15, y: 70 });
   const [localDirection, setLocalDirection] = useState<'left' | 'right'>('right');
@@ -45,6 +49,7 @@ export default function Home() {
   const [isAnswerCorrect, setIsAnswerCorrect] = useState(false);
 
   const keysPressed = useRef({ up: false, down: false, left: false, right: false });
+  const mobileInput = useRef({ up: false, down: false, left: false, right: false });
   const gameLoopRef = useRef<number | null>(null);
 
   const {
@@ -62,6 +67,7 @@ export default function Home() {
     faceOffCompleted,
     createGame,
     joinGame,
+    startSinglePlayer,
     toggleReady,
     startGame,
     sendMovement,
@@ -97,6 +103,24 @@ export default function Home() {
   const actualRoomIndex = roomOrder[currentRoomIndex] ?? currentRoomIndex;
   const currentRoom = rooms[actualRoomIndex];
   const maxWrongAnswers = 3;
+
+  // Get translated room content
+  const translatedRoom = useMemo(() => {
+    if (!currentRoom) return null;
+    return getTranslatedRoom(currentRoom.id);
+  }, [currentRoom, getTranslatedRoom]);
+
+  // Helper to get translated question
+  const getTranslatedQuestion = useCallback((questionId: string) => {
+    if (!translatedRoom) return null;
+    return translatedRoom.questions[questionId];
+  }, [translatedRoom]);
+
+  // Helper to get translated item
+  const getTranslatedItem = useCallback((itemId: string) => {
+    if (!translatedRoom) return null;
+    return translatedRoom.items[itemId];
+  }, [translatedRoom]);
 
   // Find players in the same actual room (competitors)
   const playersInSameRoom = gameSession?.players.filter(p => {
@@ -185,14 +209,16 @@ export default function Home() {
     const MOVE_SPEED = 1.5;
 
     const gameLoop = () => {
+      // Combine keyboard and mobile inputs
       const keys = keysPressed.current;
+      const mobile = mobileInput.current;
       let dx = 0;
       let dy = 0;
 
-      if (keys.up) dy -= 1;
-      if (keys.down) dy += 1;
-      if (keys.left) dx -= 1;
-      if (keys.right) dx += 1;
+      if (keys.up || mobile.up) dy -= 1;
+      if (keys.down || mobile.down) dy += 1;
+      if (keys.left || mobile.left) dx -= 1;
+      if (keys.right || mobile.right) dx += 1;
 
       if (dx !== 0 || dy !== 0) {
         // Normalize diagonal movement
@@ -355,6 +381,19 @@ export default function Home() {
     setShowChallengeMenu(null);
   };
 
+  // Mobile controls handlers
+  const handleMobileMove = useCallback((directions: { up: boolean; down: boolean; left: boolean; right: boolean }) => {
+    mobileInput.current = directions;
+  }, []);
+
+  const handleMobileInteract = useCallback(() => {
+    if (nearbyItem) {
+      handleInteract(nearbyItem);
+    } else if (canExit) {
+      handleExitRoom();
+    }
+  }, [nearbyItem, canExit]);
+
   // Get player colors for face-off displays
   const getPlayerColor = (id: string): PlayerColor => {
     return gameSession?.players.find(p => p.id === id)?.color || 'red';
@@ -381,6 +420,7 @@ export default function Home() {
         error={error}
         onCreateGame={(name, color) => createGame(name, color)}
         onJoinGame={(code, name, color) => joinGame(code, name, color)}
+        onStartSinglePlayer={(name, color) => startSinglePlayer(name, color)}
         onToggleReady={toggleReady}
         onStartGame={startGame}
         onLeaveGame={leaveGame}
@@ -471,31 +511,53 @@ export default function Home() {
 
   // Main game view
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 md:p-6">
-      <div className="max-w-6xl mx-auto">
-        {/* Multiplayer HUD */}
-        <MultiplayerHUD
-          players={gameSession.players}
-          currentPlayerId={playerId}
-          currentRoomIndex={currentRoomIndex}
-          actualRoomIndex={actualRoomIndex}
-          completedItems={completedItems}
-          wrongAnswers={wrongAnswers}
-          maxWrongAnswers={maxWrongAnswers}
-          gameCode={gameSession.code}
-          chatMessages={chatMessages}
-          onSendMessage={sendChatMessage}
-        />
+    <main className="h-screen flex flex-col bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 overflow-hidden">
+      {/* Main content area */}
+      <div className="flex-1 flex flex-col min-h-0 p-2 md:p-6">
+        <div className="max-w-6xl mx-auto w-full flex flex-col flex-1 min-h-0">
+          {/* Mobile HUD - shown on small screens */}
+          <div className="block md:hidden mb-2 flex-shrink-0">
+            <MobileHUD
+              players={gameSession.players}
+              currentPlayerId={playerId}
+              currentRoomIndex={currentRoomIndex}
+              actualRoomIndex={actualRoomIndex}
+              completedItems={completedItems}
+              wrongAnswers={wrongAnswers}
+              maxWrongAnswers={maxWrongAnswers}
+              gameCode={gameSession.code}
+              score={score}
+            />
+          </div>
 
-        {/* Game Canvas */}
-        <div 
-          className={`relative w-full h-[600px] rounded-2xl overflow-hidden shadow-2xl bg-gradient-to-br ${currentRoom?.backgroundGradient}`}
-          style={{ perspective: '1000px' }}
-        >
+          {/* Desktop HUD - hidden on small screens */}
+          <div className="hidden md:block flex-shrink-0">
+            <MultiplayerHUD
+              players={gameSession.players}
+              currentPlayerId={playerId}
+              currentRoomIndex={currentRoomIndex}
+              actualRoomIndex={actualRoomIndex}
+              completedItems={completedItems}
+              wrongAnswers={wrongAnswers}
+            maxWrongAnswers={maxWrongAnswers}
+            gameCode={gameSession.code}
+            chatMessages={chatMessages}
+            onSendMessage={sendChatMessage}
+          />
+        </div>
+
+          {/* Game Canvas - Fills remaining space */}
+          <div 
+            className={`relative w-full flex-1 rounded-2xl overflow-hidden shadow-2xl bg-gradient-to-br ${currentRoom?.backgroundGradient} touch-none`}
+            style={{ 
+              perspective: '1000px', 
+              minHeight: '200px',
+            }}
+          >
           {/* Room effects */}
-          <div className="absolute top-0 left-0 right-0 h-24 bg-gradient-to-b from-black/50 to-transparent z-10" />
-          <div className="absolute top-0 left-0 w-16 h-full" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,0.5) 0%, transparent 100%)' }} />
-          <div className="absolute top-0 right-0 w-16 h-full" style={{ background: 'linear-gradient(-90deg, rgba(0,0,0,0.5) 0%, transparent 100%)' }} />
+          <div className="absolute top-0 left-0 right-0 h-12 md:h-24 bg-gradient-to-b from-black/50 to-transparent z-10" />
+          <div className="absolute top-0 left-0 w-4 md:w-16 h-full" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,0.5) 0%, transparent 100%)' }} />
+          <div className="absolute top-0 right-0 w-4 md:w-16 h-full" style={{ background: 'linear-gradient(-90deg, rgba(0,0,0,0.5) 0%, transparent 100%)' }} />
 
           {/* Floor */}
           <div 
@@ -511,16 +573,17 @@ export default function Home() {
             }}
           />
 
-          {/* Room banner */}
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20">
+          {/* Room banner - smaller on mobile */}
+          <div className="absolute top-2 md:top-4 left-1/2 -translate-x-1/2 z-20">
             <div 
-              className="px-6 py-2 rounded-full text-white font-bold text-lg shadow-lg backdrop-blur-sm"
+              className="px-3 md:px-6 py-1 md:py-2 rounded-full text-white font-bold text-xs md:text-lg shadow-lg backdrop-blur-sm"
               style={{ backgroundColor: `${currentRoom?.accentColor}CC` }}
             >
-              <span className="mr-2">{currentRoom?.icon}</span>
-              {currentRoom?.name}
+              <span className="mr-1 md:mr-2">{currentRoom?.icon}</span>
+              <span className="hidden sm:inline">{translatedRoom?.name ?? currentRoom?.name}</span>
+              <span className="sm:hidden">{t.room} {currentRoomIndex + 1}</span>
               {playersInSameRoom.length > 0 && (
-                <span className="ml-2 text-red-300 animate-pulse">⚔️ RACE!</span>
+                <span className="ml-1 md:ml-2 text-red-300 animate-pulse">⚔️</span>
               )}
             </div>
           </div>
@@ -642,21 +705,25 @@ export default function Home() {
             </div>
           )}
 
-          {/* Interaction prompts */}
+          {/* Interaction prompts - hidden on mobile (button shows state), shown on desktop */}
           {nearbyItem && !activeQuestion && !isFaceOffActive && (
-            <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-40">
+            <div className="absolute bottom-4 md:bottom-24 left-1/2 -translate-x-1/2 z-40 hidden md:block">
               <div className="bg-black/80 backdrop-blur px-6 py-3 rounded-xl text-white text-center animate-bounce">
                 <p className="font-bold">{nearbyItem.name}</p>
-                <p className="text-sm text-gray-300">Press <kbd className="bg-white/20 px-2 py-0.5 rounded mx-1">E</kbd> to interact</p>
+                <p className="text-sm text-gray-300">
+                  Press <kbd className="bg-white/20 px-2 py-0.5 rounded mx-1">E</kbd> to interact
+                </p>
               </div>
             </div>
           )}
 
           {canExit && !nearbyItem && !activeQuestion && !isFaceOffActive && (
-            <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-40">
+            <div className="absolute bottom-4 md:bottom-24 left-1/2 -translate-x-1/2 z-40 hidden md:block">
               <div className="bg-green-600/90 backdrop-blur px-6 py-3 rounded-xl text-white text-center animate-pulse">
                 <p className="font-bold">🚪 Exit Unlocked!</p>
-                <p className="text-sm">Press <kbd className="bg-white/20 px-2 py-0.5 rounded mx-1">E</kbd> to proceed</p>
+                <p className="text-sm">
+                  Press <kbd className="bg-white/20 px-2 py-0.5 rounded mx-1">E</kbd> to proceed
+                </p>
                 {playersInSameRoom.length > 0 && (
                   <p className="text-yellow-300 text-xs mt-1">⚡ Hurry! You&apos;ll eject competitors!</p>
                 )}
@@ -676,8 +743,8 @@ export default function Home() {
             </div>
           )}
 
-          {/* Controls hint */}
-          <div className="absolute bottom-4 left-4 z-20">
+          {/* Controls hint - hidden on mobile */}
+          <div className="absolute bottom-4 left-4 z-20 hidden md:block desktop-controls-hint">
             <div className="bg-black/60 backdrop-blur rounded-lg px-3 py-2 text-xs text-white/70">
               <div className="flex items-center gap-4">
                 <div>
@@ -694,76 +761,71 @@ export default function Home() {
               </div>
             </div>
           </div>
-        </div>
-
-        {/* Clue panel */}
-        {currentRoom && <CluePanel room={currentRoom} />}
-
-        {/* Room description */}
-        <div className="mt-4 text-center">
-          <p className="text-slate-400 text-sm max-w-xl mx-auto">
-            {currentRoom?.description}
-          </p>
+          </div>
         </div>
       </div>
 
-      {/* Quiz Modal */}
-      {activeQuestion && activeItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-          <div className="relative max-w-lg w-full mx-4 animate-scale-in">
-            <div className={`bg-slate-900/95 backdrop-blur-md rounded-2xl p-6 shadow-2xl border-2 transition-colors duration-300 ${
+      {/* Mobile Controls - visible only on mobile, placed at bottom */}
+      <div className="block md:hidden flex-shrink-0">
+        <MobileControls
+          onMove={handleMobileMove}
+          onInteract={handleMobileInteract}
+          canInteract={!!(nearbyItem || canExit)}
+          interactLabel={canExit ? 'EXIT' : nearbyItem ? 'USE' : 'MOVE'}
+          disabled={!!activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost || isFaceOffActive}
+        />
+      </div>
+
+      {/* Desktop: Clue panel and room description */}
+      <div className="hidden md:block p-6 pt-0">
+        <div className="max-w-6xl mx-auto">
+          {/* Clue panel */}
+          {currentRoom && <CluePanel room={currentRoom} />}
+
+          {/* Room description */}
+          <div className="mt-4 text-center">
+            <p className="text-slate-400 text-sm max-w-xl mx-auto">
+              {currentRoom?.description}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Quiz Modal - Mobile optimized */}
+      {activeQuestion && activeItem && (() => {
+        const translatedQ = getTranslatedQuestion(activeQuestion.id);
+        const translatedI = getTranslatedItem(activeItem.id);
+        const displayQuestion = translatedQ?.question ?? activeQuestion.question;
+        const displayOptions = translatedQ?.options ?? activeQuestion.options;
+        const displayHint = translatedQ?.hint ?? activeQuestion.hint;
+        const displayItemName = translatedI?.name ?? activeItem.name;
+        
+        return (
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/80 backdrop-blur-sm p-0 md:p-4">
+          <div className="relative w-full md:max-w-lg md:mx-4 animate-scale-in max-h-[85vh] md:max-h-[90vh] overflow-y-auto">
+            <div className={`bg-slate-900 md:bg-slate-900/95 backdrop-blur-md rounded-t-3xl md:rounded-2xl p-4 md:p-6 shadow-2xl border-t-2 md:border-2 transition-colors duration-300 ${
               showQuizResult 
                 ? isAnswerCorrect 
                   ? 'border-green-500 shadow-green-500/20' 
                   : 'border-red-500 shadow-red-500/20 animate-shake'
                 : 'border-slate-700'
             }`}>
-              <div className="flex items-center gap-3 mb-4 pb-4 border-b border-slate-700">
-                <span className="text-4xl">{activeItem.icon}</span>
-                <div>
-                  <h3 className="text-lg font-bold text-white">{activeItem.name}</h3>
-                  <p className="text-sm text-slate-400">{activeItem.description}</p>
+              {/* Drag handle for mobile */}
+              <div className="w-12 h-1 bg-slate-600 rounded-full mx-auto mb-4 md:hidden" />
+              
+              {/* Header - Compact on mobile */}
+              <div className="flex items-center gap-2 md:gap-3 mb-3 md:mb-4 pb-3 md:pb-4 border-b border-slate-700">
+                <span className="text-3xl md:text-4xl">{activeItem.icon}</span>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-base md:text-lg font-bold text-white truncate">{displayItemName}</h3>
                 </div>
-              </div>
-
-              {/* Competition warning */}
-              {playersInSameRoom.length > 0 && !showQuizResult && (
-                <div className="mb-4 p-2 bg-red-500/20 border border-red-500/50 rounded-lg">
-                  <p className="text-red-400 text-sm text-center font-bold">
-                    ⚡ {playersInSameRoom.length} competitor{playersInSameRoom.length > 1 ? 's' : ''} in room - hurry!
-                  </p>
-                </div>
-              )}
-
-              {/* Result feedback banner */}
-              {showQuizResult && (
-                <div className={`mb-4 p-3 rounded-xl text-center font-bold text-lg ${
-                  isAnswerCorrect 
-                    ? 'bg-green-500/20 border-2 border-green-500 text-green-400' 
-                    : 'bg-red-500/20 border-2 border-red-500 text-red-400'
-                }`}>
-                  {isAnswerCorrect ? (
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="text-2xl">✅</span>
-                      <span>Correct! +{100 + (showingHint ? 0 : 50)} points!</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="text-2xl">❌</span>
-                      <span>Wrong! {wrongAnswers >= maxWrongAnswers ? 'EJECTION INCOMING!' : `${maxWrongAnswers - wrongAnswers} ${maxWrongAnswers - wrongAnswers === 1 ? 'life' : 'lives'} left`}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="flex justify-between items-center mb-4">
-                <span className="text-sm text-slate-400">Answer correctly:</span>
-                <div className="flex gap-1">
+                {/* Lives indicator */}
+                <div className="flex gap-0.5">
                   {[...Array(maxWrongAnswers)].map((_, i) => (
-                    <span key={i} className={`text-xl transition-all duration-300 ${
+                    <span key={i} className={`text-base md:text-xl transition-all duration-300 ${
                       i < maxWrongAnswers - wrongAnswers 
-                        ? 'text-red-500' 
-                        : 'text-slate-600 grayscale'
+                        ? '' 
+                        : 'grayscale opacity-40'
                     } ${showQuizResult && !isAnswerCorrect && i === maxWrongAnswers - wrongAnswers ? 'animate-pulse scale-125' : ''}`}>
                       {i < maxWrongAnswers - wrongAnswers ? '❤️' : '🖤'}
                     </span>
@@ -771,22 +833,51 @@ export default function Home() {
                 </div>
               </div>
 
-              <h3 className="text-xl font-bold text-white mb-6">{activeQuestion.question}</h3>
+              {/* Competition warning */}
+              {playersInSameRoom.length > 0 && !showQuizResult && (
+                <div className="mb-3 p-2 bg-red-500/20 border border-red-500/50 rounded-lg">
+                  <p className="text-red-400 text-xs md:text-sm text-center font-bold">
+                    ⚡ {playersInSameRoom.length} {t.competitorInRoom}
+                  </p>
+                </div>
+              )}
 
-              <div className="space-y-3 mb-6">
-                {activeQuestion.options.map((option, index) => {
+              {/* Result feedback banner */}
+              {showQuizResult && (
+                <div className={`mb-3 p-2 md:p-3 rounded-xl text-center font-bold text-base md:text-lg ${
+                  isAnswerCorrect 
+                    ? 'bg-green-500/20 border-2 border-green-500 text-green-400' 
+                    : 'bg-red-500/20 border-2 border-red-500 text-red-400'
+                }`}>
+                  {isAnswerCorrect ? (
+                    <div className="flex items-center justify-center gap-2">
+                      <span className="text-xl md:text-2xl">✅</span>
+                      <span>{t.correct} +{100 + (showingHint ? 0 : 50)} pts!</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center gap-2">
+                      <span className="text-xl md:text-2xl">❌</span>
+                      <span>{wrongAnswers >= maxWrongAnswers ? t.ejected : `${maxWrongAnswers - wrongAnswers} ${t.livesLeft}`}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Question */}
+              <h3 className="text-base md:text-xl font-bold text-white mb-4 md:mb-6">{displayQuestion}</h3>
+
+              {/* Answer buttons - Larger on mobile for easy tapping */}
+              <div className="space-y-2 md:space-y-3 mb-4 md:mb-6">
+                {displayOptions.map((option, index) => {
                   // Determine button styling based on state
-                  let buttonClass = 'bg-slate-800 hover:bg-slate-700 border-slate-600';
+                  let buttonClass = 'bg-slate-800 active:bg-slate-600 border-slate-600';
                   
                   if (showQuizResult) {
                     if (index === activeQuestion.correctAnswer) {
-                      // Always highlight correct answer
                       buttonClass = 'bg-green-600 border-green-500 scale-[1.02]';
                     } else if (index === selectedAnswer && !isAnswerCorrect) {
-                      // Highlight wrong selection
                       buttonClass = 'bg-red-600 border-red-500 animate-shake';
                     } else {
-                      // Dim other options
                       buttonClass = 'bg-slate-800/50 border-slate-700 opacity-50';
                     }
                   }
@@ -796,42 +887,45 @@ export default function Home() {
                       key={index}
                       onClick={() => handleAnswer(index)}
                       disabled={showQuizResult}
-                      className={`w-full p-4 rounded-xl text-left text-white font-medium transition-all duration-200 border-2 ${buttonClass} ${
-                        !showQuizResult ? 'hover:scale-[1.02] active:scale-[0.98] cursor-pointer' : 'cursor-not-allowed'
+                      className={`w-full p-3 md:p-4 rounded-xl text-left text-white font-medium transition-all duration-200 border-2 ${buttonClass} ${
+                        !showQuizResult ? 'active:scale-[0.98] cursor-pointer' : 'cursor-not-allowed'
                       }`}
                     >
-                      <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full mr-3 text-sm transition-colors ${
-                        showQuizResult && index === activeQuestion.correctAnswer
-                          ? 'bg-green-500 text-white'
-                          : showQuizResult && index === selectedAnswer && !isAnswerCorrect
-                          ? 'bg-red-500 text-white'
-                          : 'bg-slate-700'
-                      }`}>
-                        {showQuizResult && index === activeQuestion.correctAnswer ? '✓' : 
-                         showQuizResult && index === selectedAnswer && !isAnswerCorrect ? '✗' :
-                         String.fromCharCode(65 + index)}
-                      </span>
-                      {option}
+                      <div className="flex items-center gap-3">
+                        <span className={`inline-flex items-center justify-center w-8 h-8 md:w-8 md:h-8 rounded-full text-sm font-bold transition-colors flex-shrink-0 ${
+                          showQuizResult && index === activeQuestion.correctAnswer
+                            ? 'bg-green-500 text-white'
+                            : showQuizResult && index === selectedAnswer && !isAnswerCorrect
+                            ? 'bg-red-500 text-white'
+                            : 'bg-slate-700 text-white'
+                        }`}>
+                          {showQuizResult && index === activeQuestion.correctAnswer ? '✓' : 
+                           showQuizResult && index === selectedAnswer && !isAnswerCorrect ? '✗' :
+                           String.fromCharCode(65 + index)}
+                        </span>
+                        <span className="text-sm md:text-base">{option}</span>
+                      </div>
                     </button>
                   );
                 })}
               </div>
 
+              {/* Hint section - Simplified on mobile */}
               {!showQuizResult && (
-                <div className="border-t border-slate-700 pt-4">
+                <div className="border-t border-slate-700 pt-3 md:pt-4">
                   <button
                     onClick={() => setShowingHint(!showingHint)}
-                    className="flex items-center gap-2 text-amber-400 hover:text-amber-300 transition-colors"
+                    className="flex items-center gap-2 text-amber-400 active:text-amber-300 transition-colors w-full justify-center md:justify-start p-2 md:p-0 rounded-lg md:rounded-none bg-amber-500/10 md:bg-transparent"
                   >
-                    <span className="text-xl">💡</span>
+                    <span className="text-lg md:text-xl">💡</span>
                     <span className="text-sm font-medium">
-                      {showingHint ? 'Hide Hint' : 'Need a Hint?'} (-50 pts)
+                      {showingHint ? t.hideHint : t.needHint} (-50 pts)
                     </span>
                   </button>
 
                   {showingHint && (
                     <div className="mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
-                      <p className="text-amber-200 text-sm">{activeQuestion.hint}</p>
+                      <p className="text-amber-200 text-sm">{displayHint}</p>
                     </div>
                   )}
                 </div>
@@ -839,7 +933,8 @@ export default function Home() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Transition overlay */}
       {isTransitioning && (
@@ -993,6 +1088,7 @@ export default function Home() {
           onComplete={handleVictoryComplete}
         />
       )}
+
     </main>
   );
 }

@@ -35,6 +35,9 @@ COPY --from=builder /app/.next/static ./.next/static
 # Copy the custom server
 COPY --from=builder /app/server.js ./server.js
 
+# Install socket.io for the custom server (not included in Next.js standalone)
+RUN npm install socket.io@4 --no-save
+
 USER nextjs
 
 EXPOSE 3000

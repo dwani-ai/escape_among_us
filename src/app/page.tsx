@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useGameStore } from '@/lib/gameStore';
 import { PlayerColor } from '@/lib/types';
 import StartScreen from '@/components/StartScreen';
@@ -10,6 +10,7 @@ import GameOver from '@/components/GameOver';
 import TransitionScreen from '@/components/TransitionScreen';
 import QuizModal from '@/components/QuizModal';
 import CluePanel from '@/components/CluePanel';
+import EjectionAnimation from '@/components/EjectionAnimation';
 import { rooms } from '@/data/rooms';
 
 export default function Home() {
@@ -20,13 +21,19 @@ export default function Home() {
     currentRoomIndex,
     isGameOver,
     isTransitioning,
+    isEjecting,
     gameMode,
+    players,
+    completeEjection,
   } = useGameStore();
 
   // Handle hydration
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Get the main player for ejection animation
+  const mainPlayer = players.find(p => !p.isAI);
 
   const handleStartGame = (
     player1Name: string,
@@ -62,6 +69,22 @@ export default function Home() {
     });
     setGameStarted(true);
   };
+
+  const handleEjectionComplete = useCallback(() => {
+    completeEjection();
+  }, [completeEjection]);
+
+  // Allow skipping ejection animation with any key
+  useEffect(() => {
+    if (!isEjecting) return;
+
+    const handleKeyPress = () => {
+      handleEjectionComplete();
+    };
+
+    window.addEventListener('keydown', handleKeyPress);
+    return () => window.removeEventListener('keydown', handleKeyPress);
+  }, [isEjecting, handleEjectionComplete]);
 
   if (!mounted) {
     return (
@@ -111,7 +134,7 @@ export default function Home() {
             🔍 Find all items to unlock exit
           </div>
           <div className="bg-slate-800/50 px-3 py-1.5 rounded-full text-xs text-slate-400">
-            💡 Use hints if stuck
+            💀 3 strikes = EJECTED!
           </div>
         </div>
       </div>
@@ -119,11 +142,19 @@ export default function Home() {
       {/* Quiz modal */}
       {gameMode === 'quiz' && <QuizModal />}
 
+      {/* Ejection animation - plays BEFORE game over */}
+      {isEjecting && mainPlayer && (
+        <EjectionAnimation
+          player={mainPlayer}
+          onComplete={handleEjectionComplete}
+        />
+      )}
+
       {/* Transition screen */}
       {isTransitioning && <TransitionScreen />}
 
-      {/* Game over screen */}
-      {isGameOver && <GameOver />}
+      {/* Game over screen - shows AFTER ejection animation */}
+      {isGameOver && !isEjecting && <GameOver />}
     </main>
   );
 }

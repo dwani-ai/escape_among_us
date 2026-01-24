@@ -19,13 +19,17 @@ export const QuizModal: React.FC = () => {
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [showResult, setShowResult] = useState(false);
   const [isCorrect, setIsCorrect] = useState(false);
+  const [showStrikeAnimation, setShowStrikeAnimation] = useState(false);
+  const [strikeCount, setStrikeCount] = useState(wrongAnswers);
 
   // Reset state when question changes
   useEffect(() => {
     setSelectedAnswer(null);
     setShowResult(false);
     setIsCorrect(false);
-  }, [activeQuestion?.id]);
+    setShowStrikeAnimation(false);
+    setStrikeCount(wrongAnswers);
+  }, [activeQuestion?.id, wrongAnswers]);
 
   if (!activeQuestion || !activeItem) return null;
 
@@ -37,15 +41,24 @@ export const QuizModal: React.FC = () => {
     setIsCorrect(correct);
     setShowResult(true);
 
+    if (!correct) {
+      // Show strike animation
+      setShowStrikeAnimation(true);
+      setStrikeCount(wrongAnswers + 1);
+    }
+
     // Delay before processing
     setTimeout(() => {
       answerQuestion(index);
-    }, 1500);
+    }, correct ? 1500 : 2500); // Longer delay for wrong answers to show strike
   };
 
+  const remainingLives = maxWrongAnswers - strikeCount;
+  const isLastLife = remainingLives === 0;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="relative max-w-lg w-full mx-4 animate-scale-in">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm ${showStrikeAnimation && !isCorrect ? 'animate-warning-flash' : ''}`}>
+      <div className={`relative max-w-lg w-full mx-4 ${showStrikeAnimation && !isCorrect ? 'animate-wrong-answer' : 'animate-scale-in'}`}>
         {/* Close button */}
         <button
           onClick={closeQuiz}
@@ -64,24 +77,64 @@ export const QuizModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Lives indicator */}
+          {/* Lives indicator - Enhanced with strike animation */}
           <div className="flex justify-between items-center mb-4">
             <span className="text-sm text-slate-400">Answer the question:</span>
-            <div className="flex gap-1">
-              {[...Array(maxWrongAnswers)].map((_, i) => (
-                <div
-                  key={i}
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-sm ${
-                    i < wrongAnswers
-                      ? 'bg-red-500 text-white'
-                      : 'bg-slate-700 text-slate-400'
-                  }`}
-                >
-                  {i < wrongAnswers ? '✗' : '♥'}
-                </div>
-              ))}
+            <div className="flex gap-2 items-center">
+              <span className="text-xs text-slate-500">LIVES:</span>
+              <div className="flex gap-1">
+                {[...Array(maxWrongAnswers)].map((_, i) => {
+                  const isStruck = i < strikeCount;
+                  const isNewStrike = showStrikeAnimation && i === strikeCount - 1;
+                  
+                  return (
+                    <div
+                      key={i}
+                      className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${
+                        isStruck
+                          ? 'bg-red-500/20'
+                          : 'bg-slate-700'
+                      } ${isNewStrike ? 'animate-strike-pulse' : ''}`}
+                    >
+                      <span 
+                        className={`text-xl transition-all ${
+                          isNewStrike ? 'animate-heart-break' : ''
+                        }`}
+                      >
+                        {isStruck ? '💔' : '❤️'}
+                      </span>
+                      {isStruck && (
+                        <span className="absolute inset-0 flex items-center justify-center text-red-500 font-bold text-lg">
+                          ✗
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
+
+          {/* Strike warning banner */}
+          {showStrikeAnimation && !isCorrect && (
+            <div className={`mb-4 p-3 rounded-lg text-center ${
+              isLastLife 
+                ? 'bg-red-600 animate-pulse' 
+                : 'bg-red-500/30'
+            }`}>
+              <p className={`font-bold ${isLastLife ? 'text-white text-xl' : 'text-red-300'}`}>
+                {isLastLife ? (
+                  <>
+                    ⚠️ FINAL STRIKE! EJECTING... ⚠️
+                  </>
+                ) : (
+                  <>
+                    ❌ STRIKE {strikeCount}! {maxWrongAnswers - strikeCount} {maxWrongAnswers - strikeCount === 1 ? 'life' : 'lives'} remaining!
+                  </>
+                )}
+              </p>
+            </div>
+          )}
 
           {/* Voice button */}
           {activeQuestion.voiceScript && (
@@ -138,9 +191,13 @@ export const QuizModal: React.FC = () => {
                   : 'bg-red-500/20 text-red-400'
               }`}
             >
-              {isCorrect
-                ? '✓ Correct! Item unlocked!'
-                : '✗ Wrong answer! Try again...'}
+              {isCorrect ? (
+                '✓ Correct! Item unlocked!'
+              ) : isLastLife ? (
+                <span className="animate-pulse">💀 EJECTION IN PROGRESS...</span>
+              ) : (
+                '✗ Wrong answer! Try again...'
+              )}
             </div>
           )}
 
@@ -164,6 +221,16 @@ export const QuizModal: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Ejection warning overlay */}
+      {isLastLife && showStrikeAnimation && (
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute inset-0 bg-red-900/30 animate-pulse" />
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-red-600 px-6 py-2 rounded-full">
+            <p className="text-white font-bold animate-pulse">⚠️ EMERGENCY ⚠️</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

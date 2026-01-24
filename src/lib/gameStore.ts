@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { GameState, GameActions, PlayerColor, Player, InteractiveItem, Question } from './types';
+import { GameState, GameActions, PlayerColor, Player, InteractiveItem } from './types';
 import { rooms } from '@/data/rooms';
 
 const PLAYER_COLORS: PlayerColor[] = [
@@ -32,6 +32,7 @@ const initialState: GameState = {
   maxWrongAnswers: 3,
   isGameOver: false,
   isVictory: false,
+  isEjecting: false,
   players: [
     createPlayer('1', 'Player 1', 'red', false),
     createPlayer('2', 'Crewmate', 'blue', true),
@@ -51,7 +52,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
 
   movePlayer: (playerId: string, dx: number, dy: number) => {
     const state = get();
-    if (state.gameMode !== 'exploration' || state.isGameOver) return;
+    if (state.gameMode !== 'exploration' || state.isGameOver || state.isEjecting) return;
 
     set((state) => {
       const playerIndex = state.players.findIndex(p => p.id === playerId);
@@ -100,7 +101,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
 
   interactWithItem: (item: InteractiveItem) => {
     const state = get();
-    if (state.completedItems.has(item.id)) return;
+    if (state.completedItems.has(item.id) || state.isEjecting) return;
 
     const currentRoom = rooms[state.currentRoomIndex];
     const question = currentRoom.questions.find(q => q.id === item.questionId);
@@ -116,7 +117,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
 
   answerQuestion: (answerIndex: number) => {
     const state = get();
-    if (!state.activeQuestion || !state.activeItem) return;
+    if (!state.activeQuestion || !state.activeItem || state.isEjecting) return;
 
     const isCorrect = answerIndex === state.activeQuestion.correctAnswer;
     
@@ -167,15 +168,14 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       const newWrongAnswers = state.wrongAnswers + 1;
       
       if (newWrongAnswers >= state.maxWrongAnswers) {
-        // Update player alive status
+        // Start ejection animation!
         const newPlayers = state.players.map(p => 
           p.id === state.currentPlayerId ? { ...p, isAlive: false } : p
         );
 
         set({
           wrongAnswers: newWrongAnswers,
-          isGameOver: true,
-          isVictory: false,
+          isEjecting: true, // Trigger ejection animation
           players: newPlayers,
           activeItem: null,
           activeQuestion: null,
@@ -189,6 +189,15 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         });
       }
     }
+  },
+
+  completeEjection: () => {
+    // Called after ejection animation finishes
+    set({
+      isEjecting: false,
+      isGameOver: true,
+      isVictory: false,
+    });
   },
 
   closeQuiz: () => {
@@ -228,6 +237,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         createPlayer('2', 'Crewmate', p2Color, true),
       ],
       completedItems: new Set(),
+      isEjecting: false,
     });
   },
 
@@ -242,7 +252,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
   // AI player behavior
   updateAIPlayer: () => {
     const state = get();
-    if (state.gameMode !== 'exploration' || state.isGameOver) return;
+    if (state.gameMode !== 'exploration' || state.isGameOver || state.isEjecting) return;
 
     const aiPlayer = state.players.find(p => p.isAI);
     if (!aiPlayer) return;

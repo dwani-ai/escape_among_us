@@ -65,6 +65,7 @@ export default function Home() {
     faceOffCompleted,
     createGame,
     joinGame,
+    startSinglePlayer,
     toggleReady,
     startGame,
     sendMovement,
@@ -399,6 +400,7 @@ export default function Home() {
         error={error}
         onCreateGame={(name, color) => createGame(name, color)}
         onJoinGame={(code, name, color) => joinGame(code, name, color)}
+        onStartSinglePlayer={(name, color) => startSinglePlayer(name, color)}
         onToggleReady={toggleReady}
         onStartGame={startGame}
         onLeaveGame={leaveGame}

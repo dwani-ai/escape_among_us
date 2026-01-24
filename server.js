@@ -192,6 +192,53 @@ app.prepare().then(() => {
       console.log(`Game created: ${gameCode} by ${playerName}`);
     });
 
+    // Start single player game (creates and auto-starts)
+    socket.on('start-single-player', ({ playerName, playerColor }) => {
+      const gameCode = generateGameCode();
+      const playerId = socket.id;
+      
+      const session = {
+        code: gameCode,
+        hostId: playerId,
+        players: [{
+          id: playerId,
+          socketId: socket.id,
+          name: playerName,
+          color: playerColor,
+          position: { x: 15, y: 70 },
+          currentRoomIndex: 0,
+          roomOrder: shuffleArray([0, 1, 2, 3, 4]),
+          score: 0,
+          wrongAnswers: 0,
+          isAlive: true,
+          completedItems: [],
+          isReady: true,
+          hasCompletedCurrentRoom: false,
+        }],
+        status: 'playing', // Start immediately in playing status
+        createdAt: Date.now(),
+        maxPlayers: 1,
+        minPlayers: 1,
+        activeFaceOff: null,
+        isSinglePlayer: true,
+      };
+
+      gameSessions.set(gameCode, session);
+      playerSockets.set(socket.id, gameCode);
+      socket.join(gameCode);
+
+      // Emit both game-created and game-started to start immediately
+      socket.emit('game-created', {
+        gameCode,
+        session,
+        playerId,
+      });
+
+      socket.emit('game-started', { session });
+
+      console.log(`Single player game started: ${gameCode} by ${playerName}`);
+    });
+
     // Join an existing game
     socket.on('join-game', ({ gameCode, playerName, playerColor }) => {
       const session = gameSessions.get(gameCode.toUpperCase());

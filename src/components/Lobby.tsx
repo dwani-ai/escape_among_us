@@ -12,6 +12,7 @@ interface LobbyProps {
   error: string | null;
   onCreateGame: (name: string, color: PlayerColor) => void;
   onJoinGame: (code: string, name: string, color: PlayerColor) => void;
+  onStartSinglePlayer: (name: string, color: PlayerColor) => void;
   onToggleReady: () => void;
   onStartGame: () => void;
   onLeaveGame: () => void;
@@ -28,11 +29,12 @@ export const Lobby: React.FC<LobbyProps> = ({
   error,
   onCreateGame,
   onJoinGame,
+  onStartSinglePlayer,
   onToggleReady,
   onStartGame,
   onLeaveGame,
 }) => {
-  const [mode, setMode] = useState<'select' | 'create' | 'join'>('select');
+  const [mode, setMode] = useState<'main' | 'single' | 'multi' | 'create' | 'join'>('main');
   const [playerName, setPlayerName] = useState('');
   const [selectedColor, setSelectedColor] = useState<PlayerColor>('red');
   const [gameCode, setGameCode] = useState('');
@@ -57,12 +59,18 @@ export const Lobby: React.FC<LobbyProps> = ({
     }
   };
 
+  const handleSinglePlayer = () => {
+    if (playerName.trim()) {
+      onStartSinglePlayer(playerName.trim(), selectedColor);
+    }
+  };
+
   // If in a game session, show lobby view
   if (gameSession) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-3 md:p-4">
         <div className="bg-slate-800/90 backdrop-blur-lg rounded-2xl md:rounded-3xl p-4 md:p-8 max-w-2xl w-full shadow-2xl border border-slate-700">
-          {/* Game Code Display - Larger and more prominent on mobile */}
+          {/* Game Code Display */}
           <div className="text-center mb-6 md:mb-8">
             <p className="text-slate-400 text-xs md:text-sm mb-2">GAME CODE</p>
             <div className="flex items-center justify-center gap-2">
@@ -71,7 +79,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               </h1>
               <button
                 onClick={() => navigator.clipboard.writeText(gameSession.code)}
-                className="p-2 md:p-2 bg-slate-700 hover:bg-slate-600 active:bg-slate-500 rounded-lg transition-colors text-lg md:text-base"
+                className="p-2 bg-slate-700 hover:bg-slate-600 active:bg-slate-500 rounded-lg transition-colors text-lg"
                 title="Copy code"
               >
                 📋
@@ -98,7 +106,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               {gameSession.players.map((player) => (
                 <div
                   key={player.id}
-                  className={`relative bg-slate-900/50 rounded-xl p-4 text-center ${
+                  className={`relative bg-slate-900/50 rounded-xl p-3 md:p-4 text-center ${
                     player.id === playerId ? 'ring-2 ring-yellow-400' : ''
                   }`}
                 >
@@ -108,9 +116,9 @@ export const Lobby: React.FC<LobbyProps> = ({
                     </span>
                   )}
                   <div className="flex justify-center mb-2">
-                    <AmongUsCharacter color={player.color} size={60} />
+                    <AmongUsCharacter color={player.color} size={50} />
                   </div>
-                  <p className="text-white font-bold text-sm truncate">{player.name}</p>
+                  <p className="text-white font-bold text-xs md:text-sm truncate">{player.name}</p>
                   <p className={`text-xs mt-1 ${player.isReady ? 'text-green-400' : 'text-slate-500'}`}>
                     {player.isReady ? '✓ Ready' : 'Not Ready'}
                   </p>
@@ -121,51 +129,38 @@ export const Lobby: React.FC<LobbyProps> = ({
               {[...Array(gameSession.maxPlayers - gameSession.players.length)].map((_, i) => (
                 <div
                   key={`empty-${i}`}
-                  className="bg-slate-900/30 rounded-xl p-4 text-center border-2 border-dashed border-slate-700"
+                  className="bg-slate-900/30 rounded-xl p-3 md:p-4 text-center border-2 border-dashed border-slate-700"
                 >
                   <div className="flex justify-center mb-2 opacity-30">
-                    <AmongUsCharacter color="white" size={60} />
+                    <AmongUsCharacter color="white" size={50} />
                   </div>
-                  <p className="text-slate-600 text-sm">Waiting...</p>
+                  <p className="text-slate-600 text-xs md:text-sm">Waiting...</p>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Ready / Start Buttons */}
-          <div className="flex flex-col gap-4">
-            {!isHost && (
-              <button
-                onClick={onToggleReady}
-                className={`w-full py-4 rounded-xl font-bold text-lg transition-all duration-200 ${
-                  currentPlayer?.isReady
-                    ? 'bg-green-600 hover:bg-green-500 text-white'
-                    : 'bg-slate-700 hover:bg-slate-600 text-white'
-                }`}
-              >
-                {currentPlayer?.isReady ? '✓ Ready!' : 'Click to Ready Up'}
-              </button>
-            )}
+          <div className="flex flex-col gap-3">
+            <button
+              onClick={onToggleReady}
+              className={`w-full py-3 md:py-4 rounded-xl font-bold text-base md:text-lg transition-all duration-200 ${
+                currentPlayer?.isReady
+                  ? 'bg-green-600 hover:bg-green-500 text-white'
+                  : 'bg-slate-700 hover:bg-slate-600 text-white'
+              }`}
+            >
+              {currentPlayer?.isReady ? '✓ Ready!' : 'Click to Ready Up'}
+            </button>
 
             {isHost && (
               <>
                 <button
-                  onClick={onToggleReady}
-                  className={`w-full py-3 rounded-xl font-bold transition-all duration-200 ${
-                    currentPlayer?.isReady
-                      ? 'bg-green-600 hover:bg-green-500 text-white'
-                      : 'bg-slate-700 hover:bg-slate-600 text-white'
-                  }`}
-                >
-                  {currentPlayer?.isReady ? '✓ Ready!' : 'Click to Ready Up'}
-                </button>
-
-                <button
                   onClick={onStartGame}
                   disabled={!canStart}
-                  className={`w-full py-4 rounded-xl font-bold text-lg transition-all duration-200 ${
+                  className={`w-full py-3 md:py-4 rounded-xl font-bold text-base md:text-lg transition-all duration-200 ${
                     canStart
-                      ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white hover:scale-105'
+                      ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white hover:scale-[1.02]'
                       : 'bg-slate-600 text-slate-400 cursor-not-allowed'
                   }`}
                 >
@@ -184,7 +179,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
             <button
               onClick={onLeaveGame}
-              className="w-full py-2 rounded-xl font-medium text-red-400 hover:bg-red-500/20 transition-colors"
+              className="w-full py-2 rounded-xl font-medium text-red-400 hover:bg-red-500/20 transition-colors text-sm"
             >
               Leave Game
             </button>
@@ -194,224 +189,369 @@ export const Lobby: React.FC<LobbyProps> = ({
     );
   }
 
-  // Mode selection / Create / Join screens
+  // Main Start Screen
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
-      {/* Floating characters background */}
+      {/* Animated background */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        {colors.map((color, i) => (
+        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse" />
+        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }} />
+        
+        {/* Floating characters */}
+        {colors.slice(0, 6).map((color, i) => (
           <div
             key={color}
-            className="absolute animate-float opacity-15"
+            className="absolute animate-float opacity-20"
             style={{
-              left: `${5 + (i % 5) * 20}%`,
-              top: `${5 + Math.floor(i / 5) * 45}%`,
-              animationDelay: `${i * 0.3}s`,
+              left: `${10 + i * 15}%`,
+              top: `${15 + (i % 3) * 30}%`,
+              animationDelay: `${i * 0.5}s`,
+              animationDuration: `${4 + i * 0.5}s`,
             }}
           >
-            <AmongUsCharacter color={color} size={50} />
+            <AmongUsCharacter color={color} size={40} />
           </div>
         ))}
       </div>
 
-      <div className="relative z-10 bg-slate-800/90 backdrop-blur-lg rounded-3xl p-8 max-w-md w-full shadow-2xl border border-slate-700">
-        {/* Title */}
-        <div className="text-center mb-6">
-          <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-yellow-500 to-green-500 mb-1">
-            ESCAPE
-          </h1>
-          <h2 className="text-4xl font-black text-white tracking-wider">
-            AMONG US
-          </h2>
-          <p className="text-slate-400 mt-2 text-sm">
-            Multiplayer Escape Room
-          </p>
-        </div>
+      <div className="relative z-10 w-full max-w-md">
+        {/* Main Menu */}
+        {mode === 'main' && (
+          <div className="text-center">
+            {/* Logo */}
+            <div className="mb-8">
+              <div className="flex justify-center mb-4">
+                <div className="relative">
+                  <AmongUsCharacter color="red" size={120} />
+                  <div className="absolute -top-2 -right-2 text-4xl animate-bounce">🔑</div>
+                </div>
+              </div>
+              <h1 className="text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-yellow-500 to-green-500 mb-2">
+                ESCAPE
+              </h1>
+              <h2 className="text-3xl md:text-4xl font-black text-white tracking-wider mb-2">
+                AMONG US
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Can you escape all 5 rooms?
+              </p>
+            </div>
 
-        {/* Connection status */}
-        <div className={`flex items-center justify-center gap-2 mb-6 text-sm ${
-          isConnected ? 'text-green-400' : 'text-red-400'
-        }`}>
-          <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-400' : 'bg-red-400'}`} />
-          {isConnected ? 'Connected to server' : 'Connecting...'}
-        </div>
+            {/* Main Buttons */}
+            <div className="space-y-4 mb-8">
+              <button
+                onClick={() => setMode('single')}
+                className="w-full py-5 rounded-2xl font-bold text-xl bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-green-500/25"
+              >
+                <span className="mr-2">🎮</span>
+                Single Player
+              </button>
+              
+              <button
+                onClick={() => setMode('multi')}
+                disabled={!isConnected}
+                className="w-full py-5 rounded-2xl font-bold text-xl bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-purple-500/25 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+              >
+                <span className="mr-2">👥</span>
+                Multiplayer
+              </button>
+            </div>
 
-        {/* Error message */}
-        {error && (
-          <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg">
-            <p className="text-red-400 text-sm">{error}</p>
+            {/* Connection status */}
+            <div className={`flex items-center justify-center gap-2 text-sm ${
+              isConnected ? 'text-green-400' : 'text-yellow-400'
+            }`}>
+              <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-400' : 'bg-yellow-400 animate-pulse'}`} />
+              {isConnected ? 'Online' : 'Connecting...'}
+            </div>
+
+            {/* Game features */}
+            <div className="mt-8 grid grid-cols-3 gap-2 text-center">
+              <div className="bg-slate-800/50 rounded-xl p-3">
+                <div className="text-2xl mb-1">🏠</div>
+                <div className="text-xs text-slate-400">5 Rooms</div>
+              </div>
+              <div className="bg-slate-800/50 rounded-xl p-3">
+                <div className="text-2xl mb-1">❓</div>
+                <div className="text-xs text-slate-400">Quiz Puzzles</div>
+              </div>
+              <div className="bg-slate-800/50 rounded-xl p-3">
+                <div className="text-2xl mb-1">⚔️</div>
+                <div className="text-xs text-slate-400">Face-offs</div>
+              </div>
+            </div>
           </div>
         )}
 
-        {/* Mode Selection */}
-        {mode === 'select' && (
-          <div className="space-y-4">
+        {/* Single Player Setup */}
+        {mode === 'single' && (
+          <div className="bg-slate-800/90 backdrop-blur-lg rounded-2xl p-6 shadow-2xl border border-slate-700">
             <button
-              onClick={() => setMode('create')}
-              disabled={!isConnected}
-              className="w-full py-4 rounded-xl font-bold text-lg bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
+              onClick={() => setMode('main')}
+              className="text-slate-400 hover:text-white transition-colors text-sm mb-4 flex items-center gap-1"
             >
-              🎮 Create Game
+              ← Back
             </button>
+
+            <h2 className="text-2xl font-bold text-white text-center mb-6">Single Player</h2>
+
+            <div className="flex justify-center mb-6">
+              <AmongUsCharacter color={selectedColor} size={100} />
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">
+                  Your Name
+                </label>
+                <input
+                  type="text"
+                  value={playerName}
+                  onChange={(e) => setPlayerName(e.target.value)}
+                  placeholder="Enter your name..."
+                  maxLength={10}
+                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-green-500 text-lg"
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">
+                  Choose Color
+                </label>
+                <div className="grid grid-cols-5 gap-2">
+                  {colors.map((color) => (
+                    <button
+                      key={color}
+                      onClick={() => setSelectedColor(color)}
+                      className={`p-2 rounded-xl transition-all duration-200 ${
+                        selectedColor === color
+                          ? 'bg-slate-600 ring-2 ring-white scale-110'
+                          : 'bg-slate-700 hover:bg-slate-600 active:scale-95'
+                      }`}
+                    >
+                      <AmongUsCharacter color={color} size={32} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                onClick={handleSinglePlayer}
+                disabled={!playerName.trim()}
+                className={`w-full py-4 rounded-xl font-bold text-lg transition-all duration-200 mt-4 ${
+                  playerName.trim()
+                    ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white hover:scale-[1.02] active:scale-[0.98]'
+                    : 'bg-slate-600 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                🚀 Start Game
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Multiplayer Menu */}
+        {mode === 'multi' && (
+          <div className="bg-slate-800/90 backdrop-blur-lg rounded-2xl p-6 shadow-2xl border border-slate-700">
             <button
-              onClick={() => setMode('join')}
-              disabled={!isConnected}
-              className="w-full py-4 rounded-xl font-bold text-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
+              onClick={() => setMode('main')}
+              className="text-slate-400 hover:text-white transition-colors text-sm mb-4 flex items-center gap-1"
             >
-              🔗 Join Game
+              ← Back
             </button>
+
+            <h2 className="text-2xl font-bold text-white text-center mb-2">Multiplayer</h2>
+            <p className="text-slate-400 text-sm text-center mb-6">Play with up to 4 friends</p>
+
+            {error && (
+              <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg">
+                <p className="text-red-400 text-sm">{error}</p>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <button
+                onClick={() => setMode('create')}
+                className="w-full py-4 rounded-xl font-bold text-lg bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+              >
+                <span className="mr-2">✨</span>
+                Create Game
+              </button>
+              
+              <button
+                onClick={() => setMode('join')}
+                className="w-full py-4 rounded-xl font-bold text-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+              >
+                <span className="mr-2">🔗</span>
+                Join Game
+              </button>
+            </div>
+
+            <div className="mt-6 p-4 bg-slate-900/50 rounded-xl">
+              <h3 className="text-white font-bold text-sm mb-2">Multiplayer Features:</h3>
+              <ul className="text-slate-400 text-xs space-y-1">
+                <li>• Race against friends through rooms</li>
+                <li>• First to complete a room advances</li>
+                <li>• Challenge others to face-off duels</li>
+                <li>• Last one standing wins!</li>
+              </ul>
+            </div>
           </div>
         )}
 
         {/* Create Game Form */}
         {mode === 'create' && (
-          <div className="space-y-4">
+          <div className="bg-slate-800/90 backdrop-blur-lg rounded-2xl p-6 shadow-2xl border border-slate-700">
             <button
-              onClick={() => setMode('select')}
-              className="text-slate-400 hover:text-white transition-colors text-sm"
+              onClick={() => setMode('multi')}
+              className="text-slate-400 hover:text-white transition-colors text-sm mb-4 flex items-center gap-1"
             >
               ← Back
             </button>
 
-            <div className="flex justify-center mb-4">
+            <h2 className="text-2xl font-bold text-white text-center mb-6">Create Game</h2>
+
+            <div className="flex justify-center mb-6">
               <AmongUsCharacter color={selectedColor} size={100} />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Your Name
-              </label>
-              <input
-                type="text"
-                value={playerName}
-                onChange={(e) => setPlayerName(e.target.value)}
-                placeholder="Enter your name..."
-                maxLength={10}
-                className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Choose Color
-              </label>
-              <div className="grid grid-cols-5 gap-2">
-                {colors.map((color) => (
-                  <button
-                    key={color}
-                    onClick={() => setSelectedColor(color)}
-                    className={`p-2 rounded-lg transition-all duration-200 ${
-                      selectedColor === color
-                        ? 'bg-slate-600 ring-2 ring-white scale-110'
-                        : 'bg-slate-700 hover:bg-slate-600'
-                    }`}
-                  >
-                    <AmongUsCharacter color={color} size={32} />
-                  </button>
-                ))}
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">
+                  Your Name
+                </label>
+                <input
+                  type="text"
+                  value={playerName}
+                  onChange={(e) => setPlayerName(e.target.value)}
+                  placeholder="Enter your name..."
+                  maxLength={10}
+                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 text-lg"
+                  autoFocus
+                />
               </div>
-            </div>
 
-            <button
-              onClick={handleCreate}
-              disabled={!playerName.trim() || !isConnected}
-              className={`w-full py-4 rounded-xl font-bold text-lg transition-all duration-200 ${
-                playerName.trim() && isConnected
-                  ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white hover:scale-105'
-                  : 'bg-slate-600 text-slate-400 cursor-not-allowed'
-              }`}
-            >
-              Create Game
-            </button>
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">
+                  Choose Color
+                </label>
+                <div className="grid grid-cols-5 gap-2">
+                  {colors.map((color) => (
+                    <button
+                      key={color}
+                      onClick={() => setSelectedColor(color)}
+                      className={`p-2 rounded-xl transition-all duration-200 ${
+                        selectedColor === color
+                          ? 'bg-slate-600 ring-2 ring-white scale-110'
+                          : 'bg-slate-700 hover:bg-slate-600 active:scale-95'
+                      }`}
+                    >
+                      <AmongUsCharacter color={color} size={32} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                onClick={handleCreate}
+                disabled={!playerName.trim() || !isConnected}
+                className={`w-full py-4 rounded-xl font-bold text-lg transition-all duration-200 mt-4 ${
+                  playerName.trim() && isConnected
+                    ? 'bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white hover:scale-[1.02] active:scale-[0.98]'
+                    : 'bg-slate-600 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                Create Game Room
+              </button>
+            </div>
           </div>
         )}
 
         {/* Join Game Form */}
         {mode === 'join' && (
-          <div className="space-y-4">
+          <div className="bg-slate-800/90 backdrop-blur-lg rounded-2xl p-6 shadow-2xl border border-slate-700">
             <button
-              onClick={() => setMode('select')}
-              className="text-slate-400 hover:text-white transition-colors text-sm"
+              onClick={() => setMode('multi')}
+              className="text-slate-400 hover:text-white transition-colors text-sm mb-4 flex items-center gap-1"
             >
               ← Back
             </button>
 
-            <div className="flex justify-center mb-4">
+            <h2 className="text-2xl font-bold text-white text-center mb-6">Join Game</h2>
+
+            <div className="flex justify-center mb-6">
               <AmongUsCharacter color={selectedColor} size={100} />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Game Code
-              </label>
-              <input
-                type="text"
-                value={gameCode}
-                onChange={(e) => setGameCode(e.target.value.toUpperCase())}
-                placeholder="Enter 6-letter code..."
-                maxLength={6}
-                className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-center text-2xl tracking-[0.3em] uppercase"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Your Name
-              </label>
-              <input
-                type="text"
-                value={playerName}
-                onChange={(e) => setPlayerName(e.target.value)}
-                placeholder="Enter your name..."
-                maxLength={10}
-                className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Choose Color
-              </label>
-              <div className="grid grid-cols-5 gap-2">
-                {colors.map((color) => (
-                  <button
-                    key={color}
-                    onClick={() => setSelectedColor(color)}
-                    disabled={takenColors.includes(color)}
-                    className={`p-2 rounded-lg transition-all duration-200 ${
-                      selectedColor === color
-                        ? 'bg-slate-600 ring-2 ring-white scale-110'
-                        : takenColors.includes(color)
-                        ? 'bg-slate-800 opacity-30 cursor-not-allowed'
-                        : 'bg-slate-700 hover:bg-slate-600'
-                    }`}
-                  >
-                    <AmongUsCharacter color={color} size={32} />
-                  </button>
-                ))}
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">
+                  Game Code
+                </label>
+                <input
+                  type="text"
+                  value={gameCode}
+                  onChange={(e) => setGameCode(e.target.value.toUpperCase())}
+                  placeholder="ABCDEF"
+                  maxLength={6}
+                  className="w-full px-4 py-4 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-center text-3xl tracking-[0.4em] uppercase font-mono"
+                  autoFocus
+                />
               </div>
-            </div>
 
-            <button
-              onClick={handleJoin}
-              disabled={!playerName.trim() || !gameCode.trim() || !isConnected}
-              className={`w-full py-4 rounded-xl font-bold text-lg transition-all duration-200 ${
-                playerName.trim() && gameCode.trim() && isConnected
-                  ? 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white hover:scale-105'
-                  : 'bg-slate-600 text-slate-400 cursor-not-allowed'
-              }`}
-            >
-              Join Game
-            </button>
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">
+                  Your Name
+                </label>
+                <input
+                  type="text"
+                  value={playerName}
+                  onChange={(e) => setPlayerName(e.target.value)}
+                  placeholder="Enter your name..."
+                  maxLength={10}
+                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">
+                  Choose Color
+                </label>
+                <div className="grid grid-cols-5 gap-2">
+                  {colors.map((color) => (
+                    <button
+                      key={color}
+                      onClick={() => setSelectedColor(color)}
+                      disabled={takenColors.includes(color)}
+                      className={`p-2 rounded-xl transition-all duration-200 ${
+                        selectedColor === color
+                          ? 'bg-slate-600 ring-2 ring-white scale-110'
+                          : takenColors.includes(color)
+                          ? 'bg-slate-800 opacity-30 cursor-not-allowed'
+                          : 'bg-slate-700 hover:bg-slate-600 active:scale-95'
+                      }`}
+                    >
+                      <AmongUsCharacter color={color} size={32} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                onClick={handleJoin}
+                disabled={!playerName.trim() || gameCode.length !== 6 || !isConnected}
+                className={`w-full py-4 rounded-xl font-bold text-lg transition-all duration-200 mt-4 ${
+                  playerName.trim() && gameCode.length === 6 && isConnected
+                    ? 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white hover:scale-[1.02] active:scale-[0.98]'
+                    : 'bg-slate-600 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                Join Game
+              </button>
+            </div>
           </div>
         )}
-
-        {/* Game info */}
-        <div className="mt-6 pt-6 border-t border-slate-700">
-          <p className="text-xs text-slate-500 text-center">
-            1-4 players • 5 themed rooms • Random room order per player
-          </p>
-        </div>
       </div>
     </div>
   );

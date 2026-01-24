@@ -489,32 +489,34 @@ export default function Home() {
 
   // Main game view
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-2 md:p-6 pb-48 md:pb-6">
-      <div className="max-w-6xl mx-auto">
-        {/* Mobile HUD - shown on small screens */}
-        <div className="block md:hidden mb-2">
-          <MobileHUD
-            players={gameSession.players}
-            currentPlayerId={playerId}
-            currentRoomIndex={currentRoomIndex}
-            actualRoomIndex={actualRoomIndex}
-            completedItems={completedItems}
-            wrongAnswers={wrongAnswers}
-            maxWrongAnswers={maxWrongAnswers}
-            gameCode={gameSession.code}
-            score={score}
-          />
-        </div>
+    <main className="h-screen flex flex-col bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 overflow-hidden">
+      {/* Main content area */}
+      <div className="flex-1 flex flex-col min-h-0 p-2 md:p-6">
+        <div className="max-w-6xl mx-auto w-full flex flex-col flex-1 min-h-0">
+          {/* Mobile HUD - shown on small screens */}
+          <div className="block md:hidden mb-2 flex-shrink-0">
+            <MobileHUD
+              players={gameSession.players}
+              currentPlayerId={playerId}
+              currentRoomIndex={currentRoomIndex}
+              actualRoomIndex={actualRoomIndex}
+              completedItems={completedItems}
+              wrongAnswers={wrongAnswers}
+              maxWrongAnswers={maxWrongAnswers}
+              gameCode={gameSession.code}
+              score={score}
+            />
+          </div>
 
-        {/* Desktop HUD - hidden on small screens */}
-        <div className="hidden md:block">
-          <MultiplayerHUD
-            players={gameSession.players}
-            currentPlayerId={playerId}
-            currentRoomIndex={currentRoomIndex}
-            actualRoomIndex={actualRoomIndex}
-            completedItems={completedItems}
-            wrongAnswers={wrongAnswers}
+          {/* Desktop HUD - hidden on small screens */}
+          <div className="hidden md:block flex-shrink-0">
+            <MultiplayerHUD
+              players={gameSession.players}
+              currentPlayerId={playerId}
+              currentRoomIndex={currentRoomIndex}
+              actualRoomIndex={actualRoomIndex}
+              completedItems={completedItems}
+              wrongAnswers={wrongAnswers}
             maxWrongAnswers={maxWrongAnswers}
             gameCode={gameSession.code}
             chatMessages={chatMessages}
@@ -522,16 +524,14 @@ export default function Home() {
           />
         </div>
 
-        {/* Game Canvas - Responsive height */}
-        <div 
-          className={`relative w-full rounded-2xl overflow-hidden shadow-2xl bg-gradient-to-br ${currentRoom?.backgroundGradient} touch-none`}
-          style={{ 
-            perspective: '1000px', 
-            height: 'calc(100vh - 280px)',
-            minHeight: '300px',
-            maxHeight: '600px',
-          }}
-        >
+          {/* Game Canvas - Fills remaining space */}
+          <div 
+            className={`relative w-full flex-1 rounded-2xl overflow-hidden shadow-2xl bg-gradient-to-br ${currentRoom?.backgroundGradient} touch-none`}
+            style={{ 
+              perspective: '1000px', 
+              minHeight: '200px',
+            }}
+          >
           {/* Room effects */}
           <div className="absolute top-0 left-0 right-0 h-12 md:h-24 bg-gradient-to-b from-black/50 to-transparent z-10" />
           <div className="absolute top-0 left-0 w-4 md:w-16 h-full" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,0.5) 0%, transparent 100%)' }} />
@@ -739,16 +739,33 @@ export default function Home() {
               </div>
             </div>
           </div>
+          </div>
         </div>
+      </div>
 
-        {/* Clue panel */}
-        {currentRoom && <CluePanel room={currentRoom} />}
+      {/* Mobile Controls - visible only on mobile, placed at bottom */}
+      <div className="block md:hidden flex-shrink-0">
+        <MobileControls
+          onMove={handleMobileMove}
+          onInteract={handleMobileInteract}
+          canInteract={!!(nearbyItem || canExit)}
+          interactLabel={canExit ? 'EXIT' : nearbyItem ? 'USE' : 'MOVE'}
+          disabled={!!activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost || isFaceOffActive}
+        />
+      </div>
 
-        {/* Room description */}
-        <div className="mt-4 text-center">
-          <p className="text-slate-400 text-sm max-w-xl mx-auto">
-            {currentRoom?.description}
-          </p>
+      {/* Desktop: Clue panel and room description */}
+      <div className="hidden md:block p-6 pt-0">
+        <div className="max-w-6xl mx-auto">
+          {/* Clue panel */}
+          {currentRoom && <CluePanel room={currentRoom} />}
+
+          {/* Room description */}
+          <div className="mt-4 text-center">
+            <p className="text-slate-400 text-sm max-w-xl mx-auto">
+              {currentRoom?.description}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -1041,14 +1058,6 @@ export default function Home() {
         />
       )}
 
-      {/* Mobile Controls - only visible on touch devices */}
-      <MobileControls
-        onMove={handleMobileMove}
-        onInteract={handleMobileInteract}
-        canInteract={!!(nearbyItem || canExit)}
-        interactLabel={canExit ? 'EXIT' : nearbyItem ? 'USE' : 'INTERACT'}
-        disabled={!!activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost || isFaceOffActive}
-      />
     </main>
   );
 }

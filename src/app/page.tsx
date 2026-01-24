@@ -38,6 +38,11 @@ export default function Home() {
   const [canExit, setCanExit] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [showChallengeMenu, setShowChallengeMenu] = useState<string | null>(null);
+  
+  // Quiz feedback state
+  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
+  const [showQuizResult, setShowQuizResult] = useState(false);
+  const [isAnswerCorrect, setIsAnswerCorrect] = useState(false);
 
   const keysPressed = useRef({ up: false, down: false, left: false, right: false });
   const gameLoopRef = useRef<number | null>(null);
@@ -282,9 +287,14 @@ export default function Home() {
   };
 
   const handleAnswer = (answerIndex: number) => {
-    if (!activeQuestion || !activeItem) return;
+    if (!activeQuestion || !activeItem || showQuizResult) return;
 
     const isCorrect = answerIndex === activeQuestion.correctAnswer;
+    
+    // Show feedback immediately
+    setSelectedAnswer(answerIndex);
+    setIsAnswerCorrect(isCorrect);
+    setShowQuizResult(true);
     
     if (isCorrect) {
       const newScore = score + 100 + (showingHint ? 0 : 50);
@@ -292,10 +302,13 @@ export default function Home() {
       setCompletedItems(prev => [...prev, activeItem.id]);
       sendItemCompleted(activeItem.id, newScore);
       
+      // Close quiz after showing result
       setTimeout(() => {
         setActiveQuestion(null);
         setActiveItem(null);
         setShowingHint(false);
+        setSelectedAnswer(null);
+        setShowQuizResult(false);
       }, 1500);
     } else {
       const newWrong = wrongAnswers + 1;
@@ -303,11 +316,20 @@ export default function Home() {
       sendWrongAnswer(newWrong);
 
       if (newWrong >= maxWrongAnswers) {
+        // Show ejection after feedback
         setTimeout(() => {
           setActiveQuestion(null);
           setActiveItem(null);
+          setSelectedAnswer(null);
+          setShowQuizResult(false);
           setIsEjecting(true);
         }, 2000);
+      } else {
+        // Reset feedback after showing wrong answer (allow retry)
+        setTimeout(() => {
+          setSelectedAnswer(null);
+          setShowQuizResult(false);
+        }, 1500);
       }
     }
   };
@@ -689,7 +711,13 @@ export default function Home() {
       {activeQuestion && activeItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
           <div className="relative max-w-lg w-full mx-4 animate-scale-in">
-            <div className="bg-slate-900/95 backdrop-blur-md rounded-2xl p-6 shadow-2xl border border-slate-700">
+            <div className={`bg-slate-900/95 backdrop-blur-md rounded-2xl p-6 shadow-2xl border-2 transition-colors duration-300 ${
+              showQuizResult 
+                ? isAnswerCorrect 
+                  ? 'border-green-500 shadow-green-500/20' 
+                  : 'border-red-500 shadow-red-500/20 animate-shake'
+                : 'border-slate-700'
+            }`}>
               <div className="flex items-center gap-3 mb-4 pb-4 border-b border-slate-700">
                 <span className="text-4xl">{activeItem.icon}</span>
                 <div>
@@ -699,7 +727,7 @@ export default function Home() {
               </div>
 
               {/* Competition warning */}
-              {playersInSameRoom.length > 0 && (
+              {playersInSameRoom.length > 0 && !showQuizResult && (
                 <div className="mb-4 p-2 bg-red-500/20 border border-red-500/50 rounded-lg">
                   <p className="text-red-400 text-sm text-center font-bold">
                     ⚡ {playersInSameRoom.length} competitor{playersInSameRoom.length > 1 ? 's' : ''} in room - hurry!
@@ -707,11 +735,36 @@ export default function Home() {
                 </div>
               )}
 
+              {/* Result feedback banner */}
+              {showQuizResult && (
+                <div className={`mb-4 p-3 rounded-xl text-center font-bold text-lg ${
+                  isAnswerCorrect 
+                    ? 'bg-green-500/20 border-2 border-green-500 text-green-400' 
+                    : 'bg-red-500/20 border-2 border-red-500 text-red-400'
+                }`}>
+                  {isAnswerCorrect ? (
+                    <div className="flex items-center justify-center gap-2">
+                      <span className="text-2xl">✅</span>
+                      <span>Correct! +{100 + (showingHint ? 0 : 50)} points!</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center gap-2">
+                      <span className="text-2xl">❌</span>
+                      <span>Wrong! {wrongAnswers >= maxWrongAnswers ? 'EJECTION INCOMING!' : `${maxWrongAnswers - wrongAnswers} ${maxWrongAnswers - wrongAnswers === 1 ? 'life' : 'lives'} left`}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex justify-between items-center mb-4">
                 <span className="text-sm text-slate-400">Answer correctly:</span>
                 <div className="flex gap-1">
                   {[...Array(maxWrongAnswers)].map((_, i) => (
-                    <span key={i} className={`text-xl ${i < maxWrongAnswers - wrongAnswers ? 'text-red-500' : 'text-slate-600'}`}>
+                    <span key={i} className={`text-xl transition-all duration-300 ${
+                      i < maxWrongAnswers - wrongAnswers 
+                        ? 'text-red-500' 
+                        : 'text-slate-600 grayscale'
+                    } ${showQuizResult && !isAnswerCorrect && i === maxWrongAnswers - wrongAnswers ? 'animate-pulse scale-125' : ''}`}>
                       {i < maxWrongAnswers - wrongAnswers ? '❤️' : '🖤'}
                     </span>
                   ))}
@@ -721,37 +774,68 @@ export default function Home() {
               <h3 className="text-xl font-bold text-white mb-6">{activeQuestion.question}</h3>
 
               <div className="space-y-3 mb-6">
-                {activeQuestion.options.map((option, index) => (
+                {activeQuestion.options.map((option, index) => {
+                  // Determine button styling based on state
+                  let buttonClass = 'bg-slate-800 hover:bg-slate-700 border-slate-600';
+                  
+                  if (showQuizResult) {
+                    if (index === activeQuestion.correctAnswer) {
+                      // Always highlight correct answer
+                      buttonClass = 'bg-green-600 border-green-500 scale-[1.02]';
+                    } else if (index === selectedAnswer && !isAnswerCorrect) {
+                      // Highlight wrong selection
+                      buttonClass = 'bg-red-600 border-red-500 animate-shake';
+                    } else {
+                      // Dim other options
+                      buttonClass = 'bg-slate-800/50 border-slate-700 opacity-50';
+                    }
+                  }
+                  
+                  return (
+                    <button
+                      key={index}
+                      onClick={() => handleAnswer(index)}
+                      disabled={showQuizResult}
+                      className={`w-full p-4 rounded-xl text-left text-white font-medium transition-all duration-200 border-2 ${buttonClass} ${
+                        !showQuizResult ? 'hover:scale-[1.02] active:scale-[0.98] cursor-pointer' : 'cursor-not-allowed'
+                      }`}
+                    >
+                      <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full mr-3 text-sm transition-colors ${
+                        showQuizResult && index === activeQuestion.correctAnswer
+                          ? 'bg-green-500 text-white'
+                          : showQuizResult && index === selectedAnswer && !isAnswerCorrect
+                          ? 'bg-red-500 text-white'
+                          : 'bg-slate-700'
+                      }`}>
+                        {showQuizResult && index === activeQuestion.correctAnswer ? '✓' : 
+                         showQuizResult && index === selectedAnswer && !isAnswerCorrect ? '✗' :
+                         String.fromCharCode(65 + index)}
+                      </span>
+                      {option}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!showQuizResult && (
+                <div className="border-t border-slate-700 pt-4">
                   <button
-                    key={index}
-                    onClick={() => handleAnswer(index)}
-                    className="w-full p-4 rounded-xl text-left text-white font-medium transition-all duration-200 border-2 bg-slate-800 hover:bg-slate-700 border-slate-600 hover:scale-[1.02] active:scale-[0.98]"
+                    onClick={() => setShowingHint(!showingHint)}
+                    className="flex items-center gap-2 text-amber-400 hover:text-amber-300 transition-colors"
                   >
-                    <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-700 mr-3 text-sm">
-                      {String.fromCharCode(65 + index)}
+                    <span className="text-xl">💡</span>
+                    <span className="text-sm font-medium">
+                      {showingHint ? 'Hide Hint' : 'Need a Hint?'} (-50 pts)
                     </span>
-                    {option}
                   </button>
-                ))}
-              </div>
 
-              <div className="border-t border-slate-700 pt-4">
-                <button
-                  onClick={() => setShowingHint(!showingHint)}
-                  className="flex items-center gap-2 text-amber-400 hover:text-amber-300 transition-colors"
-                >
-                  <span className="text-xl">💡</span>
-                  <span className="text-sm font-medium">
-                    {showingHint ? 'Hide Hint' : 'Need a Hint?'} (-50 pts)
-                  </span>
-                </button>
-
-                {showingHint && (
-                  <div className="mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
-                    <p className="text-amber-200 text-sm">{activeQuestion.hint}</p>
-                  </div>
-                )}
-              </div>
+                  {showingHint && (
+                    <div className="mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
+                      <p className="text-amber-200 text-sm">{activeQuestion.hint}</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

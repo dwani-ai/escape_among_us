@@ -1,6 +1,17 @@
 # Escape Among Us 🚀
 
+Live Game :  [escape.dwani.ai](https://escape.dwani.ai)
+
+Demo Video : [https://youtu.be/uHD2E5JG4so](https://youtu.be/uHD2E5JG4so)
+
+---
+--- 
+Game QR Code : ![Answer Engine](public/EscapeAmongUS-QRcode.png "Engine")
+
 An exciting **multiplayer** educational escape room game featuring Among Us-style characters! Players must solve puzzles, answer quiz questions, and escape through 5 themed rooms. Create a game session and invite friends with a unique game code!
+
+---
+---
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Socket.io](https://img.shields.io/badge/Socket.io-4-purple) ![Docker](https://img.shields.io/badge/Docker-Ready-blue)
 

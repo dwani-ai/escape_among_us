@@ -72,10 +72,10 @@ body {
 
 @keyframes walk-across {
   0% {
-    transform: translateX(-100px);
+    transform: translateX(-150px);
   }
   100% {
-    transform: translateX(calc(100vw + 100px));
+    transform: translateX(calc(100vw + 150px));
   }
 }
 
@@ -117,6 +117,35 @@ body {
   }
 }
 
+@keyframes scale-in {
+  0% {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes item-hover {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes glow-pulse {
+  0%, 100% {
+    filter: drop-shadow(0 0 10px currentColor);
+  }
+  50% {
+    filter: drop-shadow(0 0 25px currentColor);
+  }
+}
+
 /* Animation utilities */
 .animate-float {
   animation: float 4s ease-in-out infinite;
@@ -139,11 +168,11 @@ body {
 }
 
 .animate-walk-across {
-  animation: walk-across 3s linear forwards;
+  animation: walk-across 3.5s linear forwards;
 }
 
 .animate-loading-bar {
-  animation: loading-bar 2.8s ease-out forwards;
+  animation: loading-bar 3.3s ease-out forwards;
 }
 
 .animate-move-star {
@@ -156,6 +185,18 @@ body {
 
 .animate-pulse-glow {
   animation: pulse-glow 2s ease-in-out infinite;
+}
+
+.animate-scale-in {
+  animation: scale-in 0.3s ease-out forwards;
+}
+
+.animate-item-hover {
+  animation: item-hover 1.5s ease-in-out infinite;
+}
+
+.animate-glow-pulse {
+  animation: glow-pulse 2s ease-in-out infinite;
 }
 
 /* Custom scrollbar */
@@ -247,9 +288,54 @@ body {
   filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.5));
 }
 
+/* Interactive item styles */
+.interactive-item {
+  transition: all 0.3s ease;
+}
+
+.interactive-item:hover {
+  transform: scale(1.1);
+}
+
+.interactive-item.near-player {
+  animation: item-hover 0.5s ease-in-out infinite;
+}
+
+/* 3D Room floor grid */
+.floor-grid {
+  background-image: 
+    linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+  background-size: 50px 50px;
+}
+
+/* Keyboard key styling */
+kbd {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-family: monospace;
+  font-size: 0.85em;
+}
+
 /* Responsive adjustments */
 @media (max-width: 640px) {
   .animate-float {
     animation-duration: 3s;
   }
+  
+  .animate-walk-across {
+    animation-duration: 2.5s;
+  }
+}
+
+/* Ensure game canvas is focusable for keyboard input */
+.game-canvas:focus {
+  outline: none;
+}
+
+/* Smooth transitions for player movement */
+.player-character {
+  transition: left 0.1s linear, top 0.1s linear;
 }

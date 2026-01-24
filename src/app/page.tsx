@@ -2,16 +2,15 @@
 
 import React, { useState, useEffect } from 'react';
 import { useGameStore } from '@/lib/gameStore';
-import { rooms } from '@/data/rooms';
 import { PlayerColor } from '@/lib/types';
 import StartScreen from '@/components/StartScreen';
-import Room from '@/components/Room';
-import Quiz from '@/components/Quiz';
+import GameCanvas from '@/components/GameCanvas';
 import HUD from '@/components/HUD';
 import GameOver from '@/components/GameOver';
 import TransitionScreen from '@/components/TransitionScreen';
+import QuizModal from '@/components/QuizModal';
 import CluePanel from '@/components/CluePanel';
-import VoiceButton from '@/components/VoiceButton';
+import { rooms } from '@/data/rooms';
 
 export default function Home() {
   const [gameStarted, setGameStarted] = useState(false);
@@ -19,10 +18,9 @@ export default function Home() {
 
   const {
     currentRoomIndex,
-    currentQuestionIndex,
     isGameOver,
     isTransitioning,
-    player,
+    gameMode,
   } = useGameStore();
 
   // Handle hydration
@@ -30,14 +28,37 @@ export default function Home() {
     setMounted(true);
   }, []);
 
-  const handleStartGame = (playerName: string, color: PlayerColor) => {
+  const handleStartGame = (
+    player1Name: string,
+    player1Color: PlayerColor,
+    player2Name: string,
+    player2Color: PlayerColor
+  ) => {
     useGameStore.setState({
-      player: {
-        ...player,
-        name: playerName,
-        color: color,
-        isAlive: true,
-      },
+      players: [
+        {
+          id: '1',
+          name: player1Name,
+          color: player1Color,
+          position: { x: 15, y: 70 },
+          isAlive: true,
+          isMoving: false,
+          direction: 'right',
+          score: 0,
+          isAI: false,
+        },
+        {
+          id: '2',
+          name: player2Name,
+          color: player2Color,
+          position: { x: 25, y: 70 },
+          isAlive: true,
+          isMoving: false,
+          direction: 'right',
+          score: 0,
+          isAI: true,
+        },
+      ],
     });
     setGameStarted(true);
   };
@@ -45,7 +66,10 @@ export default function Home() {
   if (!mounted) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-        <div className="animate-spin text-4xl">🚀</div>
+        <div className="text-center">
+          <div className="animate-spin text-6xl mb-4">🚀</div>
+          <p className="text-white/60">Loading Escape Among Us...</p>
+        </div>
       </div>
     );
   }
@@ -55,56 +79,45 @@ export default function Home() {
   }
 
   const currentRoom = rooms[currentRoomIndex];
-  const currentQuestion = currentRoom?.questions[currentQuestionIndex];
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 md:p-8">
-      <div className="max-w-5xl mx-auto">
+    <main className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 md:p-6">
+      <div className="max-w-6xl mx-auto">
         {/* HUD */}
         <HUD />
 
-        {/* Main game area */}
-        <Room room={currentRoom}>
-          {currentQuestion && (
-            <div className="flex flex-col items-center gap-4">
-              {/* Voice button for question */}
-              {currentQuestion.voiceScript && (
-                <VoiceButton text={currentQuestion.voiceScript} />
-              )}
-              
-              {/* Quiz component */}
-              <Quiz
-                question={currentQuestion}
-                questionNumber={currentQuestionIndex + 1}
-                totalQuestions={currentRoom.questions.length}
-              />
-            </div>
-          )}
-        </Room>
+        {/* Main game canvas */}
+        <GameCanvas />
 
         {/* Clue panel */}
         <CluePanel room={currentRoom} />
 
         {/* Room description */}
-        <div className="mt-6 text-center">
+        <div className="mt-4 text-center">
           <p className="text-slate-400 text-sm max-w-xl mx-auto">
             {currentRoom.description}
           </p>
         </div>
 
         {/* Quick tips */}
-        <div className="mt-8 flex justify-center gap-4 flex-wrap">
-          <div className="bg-slate-800/50 px-4 py-2 rounded-full text-xs text-slate-400">
+        <div className="mt-6 flex justify-center gap-3 flex-wrap">
+          <div className="bg-slate-800/50 px-3 py-1.5 rounded-full text-xs text-slate-400">
+            🎮 WASD to move
+          </div>
+          <div className="bg-slate-800/50 px-3 py-1.5 rounded-full text-xs text-slate-400">
+            ⌨️ E/Space to interact
+          </div>
+          <div className="bg-slate-800/50 px-3 py-1.5 rounded-full text-xs text-slate-400">
+            🔍 Find all items to unlock exit
+          </div>
+          <div className="bg-slate-800/50 px-3 py-1.5 rounded-full text-xs text-slate-400">
             💡 Use hints if stuck
-          </div>
-          <div className="bg-slate-800/50 px-4 py-2 rounded-full text-xs text-slate-400">
-            🔍 Check clues on the left
-          </div>
-          <div className="bg-slate-800/50 px-4 py-2 rounded-full text-xs text-slate-400">
-            🔊 Click voice for audio hints
           </div>
         </div>
       </div>
+
+      {/* Quiz modal */}
+      {gameMode === 'quiz' && <QuizModal />}
 
       {/* Transition screen */}
       {isTransitioning && <TransitionScreen />}

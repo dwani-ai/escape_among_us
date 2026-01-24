@@ -6,21 +6,37 @@ import { rooms } from '@/data/rooms';
 import AmongUsCharacter from './AmongUsCharacter';
 
 export const HUD: React.FC = () => {
-  const { player, score, wrongAnswers, maxWrongAnswers, currentRoomIndex } = useGameStore();
+  const { players, wrongAnswers, maxWrongAnswers, currentRoomIndex, completedItems } = useGameStore();
+  const currentRoom = rooms[currentRoomIndex];
+  const totalItems = currentRoom.items.length;
+  const completedCount = currentRoom.items.filter(item => completedItems.has(item.id)).length;
 
   return (
     <div className="flex flex-wrap justify-between items-center gap-4 mb-4">
-      {/* Player info */}
-      <div className="flex items-center gap-3 bg-slate-800/80 backdrop-blur rounded-full pl-2 pr-4 py-2">
-        <AmongUsCharacter color={player.color} size={40} />
-        <div>
-          <p className="font-bold text-white text-sm">{player.name}</p>
-          <p className="text-xs text-slate-400">Score: {score}</p>
-        </div>
+      {/* Players info */}
+      <div className="flex gap-2">
+        {players.map((player) => (
+          <div
+            key={player.id}
+            className={`flex items-center gap-2 bg-slate-800/80 backdrop-blur rounded-full pl-2 pr-4 py-2 ${
+              !player.isAlive ? 'opacity-50' : ''
+            }`}
+          >
+            <AmongUsCharacter color={player.color} size={35} isAlive={player.isAlive} />
+            <div>
+              <p className="font-bold text-white text-sm flex items-center gap-1">
+                {player.name}
+                {player.isAI && <span className="text-xs text-blue-400">🤖</span>}
+              </p>
+              <p className="text-xs text-slate-400">Score: {player.score}</p>
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Room progress */}
       <div className="flex items-center gap-2 bg-slate-800/80 backdrop-blur rounded-full px-4 py-2">
+        <span className="text-xs text-slate-400 mr-2">Rooms:</span>
         {rooms.map((room, index) => (
           <div
             key={room.id}
@@ -36,6 +52,29 @@ export const HUD: React.FC = () => {
             {index < currentRoomIndex ? '✓' : room.icon}
           </div>
         ))}
+      </div>
+
+      {/* Current room items progress */}
+      <div className="flex items-center gap-2 bg-slate-800/80 backdrop-blur rounded-full px-4 py-2">
+        <span className="text-xs text-slate-400">Items:</span>
+        <div className="flex gap-1">
+          {currentRoom.items.map((item) => (
+            <div
+              key={item.id}
+              className={`w-6 h-6 rounded flex items-center justify-center text-sm transition-all ${
+                completedItems.has(item.id)
+                  ? 'bg-green-500/80'
+                  : 'bg-slate-700'
+              }`}
+              title={item.name}
+            >
+              {completedItems.has(item.id) ? '✓' : item.icon}
+            </div>
+          ))}
+        </div>
+        <span className="text-white text-sm font-bold ml-1">
+          {completedCount}/{totalItems}
+        </span>
       </div>
 
       {/* Lives */}

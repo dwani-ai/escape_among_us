@@ -5,6 +5,7 @@ import { useSocket } from '@/hooks/useSocket';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { rooms } from '@/data/rooms';
 import { PlayerColor, InteractiveItem, Question } from '@/lib/types';
+import { saveToLeaderboard, formatTime, LeaderboardEntry } from '@/lib/leaderboard';
 import Lobby from '@/components/Lobby';
 import MultiplayerHUD from '@/components/MultiplayerHUD';
 import AmongUsCharacter from '@/components/AmongUsCharacter';
@@ -20,6 +21,7 @@ import FaceOffWaitingModal from '@/components/FaceOffWaitingModal';
 import CluePanel from '@/components/CluePanel';
 import MobileControls from '@/components/MobileControls';
 import MobileHUD from '@/components/MobileHUD';
+import Leaderboard from '@/components/Leaderboard';
 
 export default function Home() {
   const { t, getRoom: getTranslatedRoom } = useLanguage();
@@ -47,6 +49,12 @@ export default function Home() {
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [showQuizResult, setShowQuizResult] = useState(false);
   const [isAnswerCorrect, setIsAnswerCorrect] = useState(false);
+  
+  // Time tracking and leaderboard
+  const [gameStartTime, setGameStartTime] = useState<number | null>(null);
+  const [elapsedTime, setElapsedTime] = useState(0);
+  const [savedEntry, setSavedEntry] = useState<LeaderboardEntry | null>(null);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
 
   const keysPressed = useRef({ up: false, down: false, left: false, right: false });
   const mobileInput = useRef({ up: false, down: false, left: false, right: false });
@@ -88,6 +96,24 @@ export default function Home() {
     setMounted(true);
   }, []);
 
+  // Start game timer when game begins
+  useEffect(() => {
+    if (gameSession?.status === 'playing' && !gameStartTime) {
+      setGameStartTime(Date.now());
+    }
+  }, [gameSession?.status, gameStartTime]);
+
+  // Update elapsed time every second
+  useEffect(() => {
+    if (!gameStartTime || isFinished) return;
+    
+    const interval = setInterval(() => {
+      setElapsedTime(Math.floor((Date.now() - gameStartTime) / 1000));
+    }, 1000);
+    
+    return () => clearInterval(interval);
+  }, [gameStartTime, isFinished]);
+
   // Handle competition lost event
   useEffect(() => {
     if (competitionLost) {
@@ -121,6 +147,22 @@ export default function Home() {
     if (!translatedRoom) return null;
     return translatedRoom.items[itemId];
   }, [translatedRoom]);
+
+  // Save to leaderboard when game finishes
+  useEffect(() => {
+    if (isFinished && currentPlayer && !savedEntry) {
+      const escaped = currentRoomIndex >= 5 || (currentPlayer.isAlive && currentRoomIndex >= 4);
+      const entry = saveToLeaderboard({
+        name: currentPlayer.name,
+        score: score,
+        timeSeconds: elapsedTime,
+        roomsCompleted: currentRoomIndex,
+        escaped: escaped,
+        color: currentPlayer.color,
+      });
+      setSavedEntry(entry);
+    }
+  }, [isFinished, currentPlayer, score, elapsedTime, currentRoomIndex, savedEntry]);
 
   // Find players in the same actual room (competitors)
   const playersInSameRoom = gameSession?.players.filter(p => {
@@ -436,75 +478,112 @@ export default function Home() {
 
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
-        <div className="bg-slate-800/90 backdrop-blur rounded-3xl p-8 max-w-md w-full text-center">
-          <div className="mb-6">
+        <div className="bg-slate-800/90 backdrop-blur rounded-3xl p-6 md:p-8 max-w-md w-full text-center">
+          <div className="mb-4 md:mb-6">
             <AmongUsCharacter
               color={currentPlayer?.color || 'red'}
-              size={120}
+              size={100}
               isAlive={escaped}
             />
           </div>
 
-          <h1 className={`text-4xl font-black mb-4 ${
+          <h1 className={`text-3xl md:text-4xl font-black mb-2 ${
             escaped ? 'text-green-400' : 'text-red-400'
           }`}>
-            {escaped ? '🎉 ESCAPED!' : '💀 EJECTED!'}
+            {escaped ? `🎉 ${t.escaped}` : `💀 ${t.ejectedResult}`}
           </h1>
 
           {wasEjectedByCompetition && (
-            <p className="text-orange-400 mb-4">
+            <p className="text-orange-400 mb-4 text-sm">
               {competitionWinner} completed the room first!
             </p>
           )}
 
-          <div className="bg-slate-900/50 rounded-xl p-4 mb-6">
-            <div className="grid grid-cols-2 gap-4">
+          {/* Stats grid */}
+          <div className="bg-slate-900/50 rounded-xl p-4 mb-4">
+            <div className="grid grid-cols-3 gap-3">
               <div>
-                <p className="text-slate-400 text-sm">Score</p>
-                <p className="text-2xl font-bold text-yellow-400">{score}</p>
+                <p className="text-slate-400 text-xs">{t.score}</p>
+                <p className="text-xl md:text-2xl font-bold text-yellow-400">{score}</p>
               </div>
               <div>
-                <p className="text-slate-400 text-sm">Rooms</p>
-                <p className="text-2xl font-bold text-white">{currentRoomIndex + (escaped ? 1 : 0)}/5</p>
+                <p className="text-slate-400 text-xs">Time</p>
+                <p className="text-xl md:text-2xl font-bold text-cyan-400 font-mono">{formatTime(elapsedTime)}</p>
+              </div>
+              <div>
+                <p className="text-slate-400 text-xs">{t.room}</p>
+                <p className="text-xl md:text-2xl font-bold text-white">{currentRoomIndex + (escaped ? 1 : 0)}/5</p>
               </div>
             </div>
           </div>
+
+          {/* Saved to leaderboard indicator */}
+          {savedEntry && (
+            <div className="mb-4 p-3 bg-yellow-500/20 border border-yellow-500/50 rounded-xl">
+              <p className="text-yellow-400 text-sm font-medium">
+                🏆 Score saved to leaderboard!
+              </p>
+            </div>
+          )}
 
           {/* Other players status */}
-          <div className="mb-6">
-            <p className="text-slate-400 text-sm mb-3">Other Players</p>
-            <div className="flex justify-center gap-4 flex-wrap">
-              {gameSession.players
-                .filter(p => p.id !== playerId)
-                .map(p => (
-                  <div key={p.id} className="text-center">
-                    <AmongUsCharacter color={p.color} size={40} isAlive={p.isAlive} />
-                    <p className="text-xs text-white mt-1">{p.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {p.currentRoomIndex >= 5 ? '🏆 Escaped' : p.isAlive ? `Room ${p.currentRoomIndex + 1}` : '💀 Ejected'}
-                    </p>
-                  </div>
-                ))}
+          {gameSession.players.filter(p => p.id !== playerId).length > 0 && (
+            <div className="mb-4">
+              <p className="text-slate-400 text-xs mb-2">Other Players</p>
+              <div className="flex justify-center gap-3 flex-wrap">
+                {gameSession.players
+                  .filter(p => p.id !== playerId)
+                  .map(p => (
+                    <div key={p.id} className="text-center">
+                      <AmongUsCharacter color={p.color} size={32} isAlive={p.isAlive} />
+                      <p className="text-xs text-white mt-1">{p.name}</p>
+                      <p className="text-xs text-slate-500">
+                        {p.currentRoomIndex >= 5 ? '🏆' : p.isAlive ? `R${p.currentRoomIndex + 1}` : '💀'}
+                      </p>
+                    </div>
+                  ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          <button
-            onClick={() => {
-              leaveGame();
-              setIsFinished(false);
-              setIsCompetitionLost(false);
-              setCompetitionWinner('');
-              setWrongAnswers(0);
-              setScore(0);
-              setCurrentRoomIndex(0);
-              setCompletedItems([]);
-              setLocalPosition({ x: 15, y: 70 });
-            }}
-            className="w-full py-4 rounded-xl font-bold text-lg bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white transition-all duration-200 hover:scale-105"
-          >
-            🏠 Back to Lobby
-          </button>
+          {/* Action buttons */}
+          <div className="space-y-3">
+            <button
+              onClick={() => setShowLeaderboard(true)}
+              className="w-full py-3 rounded-xl font-bold text-base bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-400 transition-all border border-yellow-500/50"
+            >
+              🏆 View Leaderboard
+            </button>
+
+            <button
+              onClick={() => {
+                leaveGame();
+                setIsFinished(false);
+                setIsCompetitionLost(false);
+                setCompetitionWinner('');
+                setWrongAnswers(0);
+                setScore(0);
+                setCurrentRoomIndex(0);
+                setCompletedItems([]);
+                setLocalPosition({ x: 15, y: 70 });
+                setGameStartTime(null);
+                setElapsedTime(0);
+                setSavedEntry(null);
+              }}
+              className="w-full py-3 rounded-xl font-bold text-base bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white transition-all duration-200 hover:scale-[1.02]"
+            >
+              🏠 {t.backToLobby}
+            </button>
+          </div>
         </div>
+
+        {/* Leaderboard modal */}
+        {showLeaderboard && (
+          <Leaderboard 
+            onClose={() => setShowLeaderboard(false)} 
+            highlightEntryId={savedEntry?.id}
+          />
+        )}
       </div>
     );
   }
@@ -527,6 +606,7 @@ export default function Home() {
               maxWrongAnswers={maxWrongAnswers}
               gameCode={gameSession.code}
               score={score}
+              elapsedTime={elapsedTime}
             />
           </div>
 

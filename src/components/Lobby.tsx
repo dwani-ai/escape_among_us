@@ -6,6 +6,7 @@ import { GameSession } from '@/lib/multiplayerTypes';
 import { useLanguage } from '@/contexts/LanguageContext';
 import AmongUsCharacter from './AmongUsCharacter';
 import LanguageSelector from './LanguageSelector';
+import Leaderboard from './Leaderboard';
 
 interface LobbyProps {
   isConnected: boolean;
@@ -41,6 +42,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   const [playerName, setPlayerName] = useState('');
   const [selectedColor, setSelectedColor] = useState<PlayerColor>('red');
   const [gameCode, setGameCode] = useState('');
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
 
   const isHost = gameSession?.hostId === playerId;
   const currentPlayer = gameSession?.players.find(p => p.id === playerId);
@@ -273,8 +275,17 @@ export const Lobby: React.FC<LobbyProps> = ({
               {isConnected ? t.online : t.connecting}
             </div>
 
+            {/* Leaderboard button */}
+            <button
+              onClick={() => setShowLeaderboard(true)}
+              className="mt-6 w-full py-3 rounded-xl font-bold text-base bg-slate-800/80 hover:bg-slate-700/80 text-yellow-400 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
+            >
+              <span className="mr-2">🏆</span>
+              Leaderboard
+            </button>
+
             {/* Game features */}
-            <div className="mt-8 grid grid-cols-3 gap-2 text-center">
+            <div className="mt-6 grid grid-cols-3 gap-2 text-center">
               <div className="bg-slate-800/50 rounded-xl p-3">
                 <div className="text-2xl mb-1">🏠</div>
                 <div className="text-xs text-slate-400">{t.rooms}</div>
@@ -289,6 +300,11 @@ export const Lobby: React.FC<LobbyProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {/* Leaderboard Modal */}
+        {showLeaderboard && (
+          <Leaderboard onClose={() => setShowLeaderboard(false)} />
         )}
 
         {/* Single Player Setup */}

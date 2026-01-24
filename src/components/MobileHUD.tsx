@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
-import { MultiplayerPlayer, ChatMessage } from '@/lib/multiplayerTypes';
+import React from 'react';
+import { MultiplayerPlayer } from '@/lib/multiplayerTypes';
 import { rooms } from '@/data/rooms';
+import { formatTime } from '@/lib/leaderboard';
 import AmongUsCharacter from './AmongUsCharacter';
 
 interface MobileHUDProps {
@@ -15,6 +16,7 @@ interface MobileHUDProps {
   maxWrongAnswers: number;
   gameCode: string;
   score: number;
+  elapsedTime?: number;
   onOpenMap?: () => void;
 }
 
@@ -28,6 +30,7 @@ export const MobileHUD: React.FC<MobileHUDProps> = ({
   maxWrongAnswers,
   gameCode,
   score,
+  elapsedTime = 0,
   onOpenMap,
 }) => {
   const currentPlayer = players.find(p => p.id === currentPlayerId);
@@ -94,13 +97,19 @@ export const MobileHUD: React.FC<MobileHUDProps> = ({
         </div>
 
         {/* Score */}
-        <div className="bg-yellow-500/20 rounded-xl px-3 py-2 text-center min-w-[70px]">
+        <div className="bg-yellow-500/20 rounded-xl px-2 py-2 text-center min-w-[55px]">
           <div className="text-xs text-yellow-400">Score</div>
           <div className="text-sm font-bold text-yellow-400">{score}</div>
         </div>
 
+        {/* Time */}
+        <div className="bg-cyan-500/20 rounded-xl px-2 py-2 text-center min-w-[55px]">
+          <div className="text-xs text-cyan-400">Time</div>
+          <div className="text-sm font-bold text-cyan-400 font-mono">{formatTime(elapsedTime)}</div>
+        </div>
+
         {/* Room progress */}
-        <div className="bg-slate-800/90 rounded-xl px-3 py-2 text-center min-w-[60px]">
+        <div className="bg-slate-800/90 rounded-xl px-2 py-2 text-center min-w-[50px]">
           <div className="text-xs text-slate-400">Room</div>
           <div className="text-sm font-bold text-white">{currentRoomIndex + 1}/5</div>
         </div>

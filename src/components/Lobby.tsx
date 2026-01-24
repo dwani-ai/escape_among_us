@@ -3,7 +3,9 @@
 import React, { useState } from 'react';
 import { PlayerColor } from '@/lib/types';
 import { GameSession } from '@/lib/multiplayerTypes';
+import { useLanguage } from '@/contexts/LanguageContext';
 import AmongUsCharacter from './AmongUsCharacter';
+import LanguageSelector from './LanguageSelector';
 
 interface LobbyProps {
   isConnected: boolean;
@@ -34,6 +36,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   onStartGame,
   onLeaveGame,
 }) => {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<'main' | 'single' | 'multi' | 'create' | 'join'>('main');
   const [playerName, setPlayerName] = useState('');
   const [selectedColor, setSelectedColor] = useState<PlayerColor>('red');
@@ -72,7 +75,7 @@ export const Lobby: React.FC<LobbyProps> = ({
         <div className="bg-slate-800/90 backdrop-blur-lg rounded-2xl md:rounded-3xl p-4 md:p-8 max-w-2xl w-full shadow-2xl border border-slate-700">
           {/* Game Code Display */}
           <div className="text-center mb-6 md:mb-8">
-            <p className="text-slate-400 text-xs md:text-sm mb-2">GAME CODE</p>
+            <p className="text-slate-400 text-xs md:text-sm mb-2">{t.gameCode.toUpperCase()}</p>
             <div className="flex items-center justify-center gap-2">
               <h1 className="text-3xl md:text-5xl font-black text-yellow-400 tracking-[0.2em] md:tracking-[0.3em]">
                 {gameSession.code}
@@ -86,7 +89,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               </button>
             </div>
             <p className="text-slate-500 text-xs md:text-sm mt-2">
-              Share this code with friends!
+              {t.shareCode}
             </p>
           </div>
 
@@ -94,10 +97,10 @@ export const Lobby: React.FC<LobbyProps> = ({
           <div className="mb-6 md:mb-8">
             <div className="flex items-center justify-between mb-3 md:mb-4">
               <h2 className="text-white font-bold text-sm md:text-base">
-                Players ({gameSession.players.length}/{gameSession.maxPlayers})
+                {t.players} ({gameSession.players.length}/{gameSession.maxPlayers})
               </h2>
               <span className="text-xs text-slate-500">
-                Min: {gameSession.minPlayers}
+                {t.min}: {gameSession.minPlayers}
               </span>
             </div>
 
@@ -120,7 +123,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                   </div>
                   <p className="text-white font-bold text-xs md:text-sm truncate">{player.name}</p>
                   <p className={`text-xs mt-1 ${player.isReady ? 'text-green-400' : 'text-slate-500'}`}>
-                    {player.isReady ? '✓ Ready' : 'Not Ready'}
+                    {player.isReady ? `✓ ${t.ready}` : t.notReady}
                   </p>
                 </div>
               ))}
@@ -134,7 +137,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                   <div className="flex justify-center mb-2 opacity-30">
                     <AmongUsCharacter color="white" size={50} />
                   </div>
-                  <p className="text-slate-600 text-xs md:text-sm">Waiting...</p>
+                  <p className="text-slate-600 text-xs md:text-sm">{t.waiting}</p>
                 </div>
               ))}
             </div>
@@ -150,7 +153,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                   : 'bg-slate-700 hover:bg-slate-600 text-white'
               }`}
             >
-              {currentPlayer?.isReady ? '✓ Ready!' : 'Click to Ready Up'}
+              {currentPlayer?.isReady ? `✓ ${t.ready}!` : t.clickToReady}
             </button>
 
             {isHost && (
@@ -164,14 +167,14 @@ export const Lobby: React.FC<LobbyProps> = ({
                       : 'bg-slate-600 text-slate-400 cursor-not-allowed'
                   }`}
                 >
-                  🚀 Start Game
+                  🚀 {t.startGame}
                 </button>
 
                 {!canStart && (
                   <p className="text-center text-xs text-slate-500">
                     {gameSession.players.length < gameSession.minPlayers
-                      ? `Need at least ${gameSession.minPlayers} player(s)`
-                      : 'Waiting for all players to be ready'}
+                      ? t.needPlayers.replace('{count}', String(gameSession.minPlayers))
+                      : t.waitingForReady}
                   </p>
                 )}
               </>
@@ -181,7 +184,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               onClick={onLeaveGame}
               className="w-full py-2 rounded-xl font-medium text-red-400 hover:bg-red-500/20 transition-colors text-sm"
             >
-              Leave Game
+              {t.leaveGame}
             </button>
           </div>
         </div>
@@ -218,6 +221,11 @@ export const Lobby: React.FC<LobbyProps> = ({
         {/* Main Menu */}
         {mode === 'main' && (
           <div className="text-center">
+            {/* Language Selector - Top Right */}
+            <div className="absolute top-0 right-0 -mt-12">
+              <LanguageSelector variant="compact" />
+            </div>
+
             {/* Logo */}
             <div className="mb-8">
               <div className="flex justify-center mb-4">
@@ -227,13 +235,13 @@ export const Lobby: React.FC<LobbyProps> = ({
                 </div>
               </div>
               <h1 className="text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-yellow-500 to-green-500 mb-2">
-                ESCAPE
+                {t.escape}
               </h1>
               <h2 className="text-3xl md:text-4xl font-black text-white tracking-wider mb-2">
-                AMONG US
+                {t.amongUs}
               </h2>
               <p className="text-slate-400 text-sm">
-                Can you escape all 5 rooms?
+                {t.tagline}
               </p>
             </div>
 
@@ -244,7 +252,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                 className="w-full py-5 rounded-2xl font-bold text-xl bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-green-500/25"
               >
                 <span className="mr-2">🎮</span>
-                Single Player
+                {t.singlePlayer}
               </button>
               
               <button
@@ -253,7 +261,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                 className="w-full py-5 rounded-2xl font-bold text-xl bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-purple-500/25 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
               >
                 <span className="mr-2">👥</span>
-                Multiplayer
+                {t.multiplayer}
               </button>
             </div>
 
@@ -262,22 +270,22 @@ export const Lobby: React.FC<LobbyProps> = ({
               isConnected ? 'text-green-400' : 'text-yellow-400'
             }`}>
               <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-400' : 'bg-yellow-400 animate-pulse'}`} />
-              {isConnected ? 'Online' : 'Connecting...'}
+              {isConnected ? t.online : t.connecting}
             </div>
 
             {/* Game features */}
             <div className="mt-8 grid grid-cols-3 gap-2 text-center">
               <div className="bg-slate-800/50 rounded-xl p-3">
                 <div className="text-2xl mb-1">🏠</div>
-                <div className="text-xs text-slate-400">5 Rooms</div>
+                <div className="text-xs text-slate-400">{t.rooms}</div>
               </div>
               <div className="bg-slate-800/50 rounded-xl p-3">
                 <div className="text-2xl mb-1">❓</div>
-                <div className="text-xs text-slate-400">Quiz Puzzles</div>
+                <div className="text-xs text-slate-400">{t.quizPuzzles}</div>
               </div>
               <div className="bg-slate-800/50 rounded-xl p-3">
                 <div className="text-2xl mb-1">⚔️</div>
-                <div className="text-xs text-slate-400">Face-offs</div>
+                <div className="text-xs text-slate-400">{t.faceOffs}</div>
               </div>
             </div>
           </div>
@@ -290,10 +298,10 @@ export const Lobby: React.FC<LobbyProps> = ({
               onClick={() => setMode('main')}
               className="text-slate-400 hover:text-white transition-colors text-sm mb-4 flex items-center gap-1"
             >
-              ← Back
+              ← {t.back}
             </button>
 
-            <h2 className="text-2xl font-bold text-white text-center mb-6">Single Player</h2>
+            <h2 className="text-2xl font-bold text-white text-center mb-6">{t.singlePlayerTitle}</h2>
 
             <div className="flex justify-center mb-6">
               <AmongUsCharacter color={selectedColor} size={100} />
@@ -302,13 +310,13 @@ export const Lobby: React.FC<LobbyProps> = ({
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Your Name
+                  {t.yourName}
                 </label>
                 <input
                   type="text"
                   value={playerName}
                   onChange={(e) => setPlayerName(e.target.value)}
-                  placeholder="Enter your name..."
+                  placeholder={t.enterName}
                   maxLength={10}
                   className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-green-500 text-lg"
                   autoFocus
@@ -317,7 +325,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Choose Color
+                  {t.chooseColor}
                 </label>
                 <div className="grid grid-cols-5 gap-2">
                   {colors.map((color) => (
@@ -345,7 +353,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                     : 'bg-slate-600 text-slate-400 cursor-not-allowed'
                 }`}
               >
-                🚀 Start Game
+                🚀 {t.startGame}
               </button>
             </div>
           </div>
@@ -358,11 +366,11 @@ export const Lobby: React.FC<LobbyProps> = ({
               onClick={() => setMode('main')}
               className="text-slate-400 hover:text-white transition-colors text-sm mb-4 flex items-center gap-1"
             >
-              ← Back
+              ← {t.back}
             </button>
 
-            <h2 className="text-2xl font-bold text-white text-center mb-2">Multiplayer</h2>
-            <p className="text-slate-400 text-sm text-center mb-6">Play with up to 4 friends</p>
+            <h2 className="text-2xl font-bold text-white text-center mb-2">{t.multiplayerTitle}</h2>
+            <p className="text-slate-400 text-sm text-center mb-6">{t.multiplayerDesc}</p>
 
             {error && (
               <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg">
@@ -376,7 +384,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                 className="w-full py-4 rounded-xl font-bold text-lg bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-400 hover:to-pink-500 text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
               >
                 <span className="mr-2">✨</span>
-                Create Game
+                {t.createGame}
               </button>
               
               <button
@@ -384,17 +392,17 @@ export const Lobby: React.FC<LobbyProps> = ({
                 className="w-full py-4 rounded-xl font-bold text-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
               >
                 <span className="mr-2">🔗</span>
-                Join Game
+                {t.joinGame}
               </button>
             </div>
 
             <div className="mt-6 p-4 bg-slate-900/50 rounded-xl">
-              <h3 className="text-white font-bold text-sm mb-2">Multiplayer Features:</h3>
+              <h3 className="text-white font-bold text-sm mb-2">{t.multiplayerFeatures}</h3>
               <ul className="text-slate-400 text-xs space-y-1">
-                <li>• Race against friends through rooms</li>
-                <li>• First to complete a room advances</li>
-                <li>• Challenge others to face-off duels</li>
-                <li>• Last one standing wins!</li>
+                <li>• {t.feature1}</li>
+                <li>• {t.feature2}</li>
+                <li>• {t.feature3}</li>
+                <li>• {t.feature4}</li>
               </ul>
             </div>
           </div>
@@ -407,10 +415,10 @@ export const Lobby: React.FC<LobbyProps> = ({
               onClick={() => setMode('multi')}
               className="text-slate-400 hover:text-white transition-colors text-sm mb-4 flex items-center gap-1"
             >
-              ← Back
+              ← {t.back}
             </button>
 
-            <h2 className="text-2xl font-bold text-white text-center mb-6">Create Game</h2>
+            <h2 className="text-2xl font-bold text-white text-center mb-6">{t.createGame}</h2>
 
             <div className="flex justify-center mb-6">
               <AmongUsCharacter color={selectedColor} size={100} />
@@ -419,13 +427,13 @@ export const Lobby: React.FC<LobbyProps> = ({
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Your Name
+                  {t.yourName}
                 </label>
                 <input
                   type="text"
                   value={playerName}
                   onChange={(e) => setPlayerName(e.target.value)}
-                  placeholder="Enter your name..."
+                  placeholder={t.enterName}
                   maxLength={10}
                   className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 text-lg"
                   autoFocus
@@ -434,7 +442,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Choose Color
+                  {t.chooseColor}
                 </label>
                 <div className="grid grid-cols-5 gap-2">
                   {colors.map((color) => (
@@ -462,7 +470,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                     : 'bg-slate-600 text-slate-400 cursor-not-allowed'
                 }`}
               >
-                Create Game Room
+                {t.createGameRoom}
               </button>
             </div>
           </div>
@@ -475,10 +483,10 @@ export const Lobby: React.FC<LobbyProps> = ({
               onClick={() => setMode('multi')}
               className="text-slate-400 hover:text-white transition-colors text-sm mb-4 flex items-center gap-1"
             >
-              ← Back
+              ← {t.back}
             </button>
 
-            <h2 className="text-2xl font-bold text-white text-center mb-6">Join Game</h2>
+            <h2 className="text-2xl font-bold text-white text-center mb-6">{t.joinGame}</h2>
 
             <div className="flex justify-center mb-6">
               <AmongUsCharacter color={selectedColor} size={100} />
@@ -487,7 +495,7 @@ export const Lobby: React.FC<LobbyProps> = ({
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Game Code
+                  {t.gameCode}
                 </label>
                 <input
                   type="text"
@@ -502,13 +510,13 @@ export const Lobby: React.FC<LobbyProps> = ({
 
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Your Name
+                  {t.yourName}
                 </label>
                 <input
                   type="text"
                   value={playerName}
                   onChange={(e) => setPlayerName(e.target.value)}
-                  placeholder="Enter your name..."
+                  placeholder={t.enterName}
                   maxLength={10}
                   className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-lg"
                 />
@@ -516,7 +524,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Choose Color
+                  {t.chooseColor}
                 </label>
                 <div className="grid grid-cols-5 gap-2">
                   {colors.map((color) => (
@@ -547,7 +555,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                     : 'bg-slate-600 text-slate-400 cursor-not-allowed'
                 }`}
               >
-                Join Game
+                {t.joinGame}
               </button>
             </div>
           </div>

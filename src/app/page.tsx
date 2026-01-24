@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSocket } from '@/hooks/useSocket';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { rooms } from '@/data/rooms';
 import { PlayerColor, InteractiveItem, Question } from '@/lib/types';
 import Lobby from '@/components/Lobby';
@@ -21,6 +22,7 @@ import MobileControls from '@/components/MobileControls';
 import MobileHUD from '@/components/MobileHUD';
 
 export default function Home() {
+  const { t, getRoom: getTranslatedRoom } = useLanguage();
   const [mounted, setMounted] = useState(false);
   const [localPosition, setLocalPosition] = useState({ x: 15, y: 70 });
   const [localDirection, setLocalDirection] = useState<'left' | 'right'>('right');
@@ -101,6 +103,24 @@ export default function Home() {
   const actualRoomIndex = roomOrder[currentRoomIndex] ?? currentRoomIndex;
   const currentRoom = rooms[actualRoomIndex];
   const maxWrongAnswers = 3;
+
+  // Get translated room content
+  const translatedRoom = useMemo(() => {
+    if (!currentRoom) return null;
+    return getTranslatedRoom(currentRoom.id);
+  }, [currentRoom, getTranslatedRoom]);
+
+  // Helper to get translated question
+  const getTranslatedQuestion = useCallback((questionId: string) => {
+    if (!translatedRoom) return null;
+    return translatedRoom.questions[questionId];
+  }, [translatedRoom]);
+
+  // Helper to get translated item
+  const getTranslatedItem = useCallback((itemId: string) => {
+    if (!translatedRoom) return null;
+    return translatedRoom.items[itemId];
+  }, [translatedRoom]);
 
   // Find players in the same actual room (competitors)
   const playersInSameRoom = gameSession?.players.filter(p => {
@@ -560,8 +580,8 @@ export default function Home() {
               style={{ backgroundColor: `${currentRoom?.accentColor}CC` }}
             >
               <span className="mr-1 md:mr-2">{currentRoom?.icon}</span>
-              <span className="hidden sm:inline">{currentRoom?.name}</span>
-              <span className="sm:hidden">Room {currentRoomIndex + 1}</span>
+              <span className="hidden sm:inline">{translatedRoom?.name ?? currentRoom?.name}</span>
+              <span className="sm:hidden">{t.room} {currentRoomIndex + 1}</span>
               {playersInSameRoom.length > 0 && (
                 <span className="ml-1 md:ml-2 text-red-300 animate-pulse">⚔️</span>
               )}
@@ -772,7 +792,15 @@ export default function Home() {
       </div>
 
       {/* Quiz Modal - Mobile optimized */}
-      {activeQuestion && activeItem && (
+      {activeQuestion && activeItem && (() => {
+        const translatedQ = getTranslatedQuestion(activeQuestion.id);
+        const translatedI = getTranslatedItem(activeItem.id);
+        const displayQuestion = translatedQ?.question ?? activeQuestion.question;
+        const displayOptions = translatedQ?.options ?? activeQuestion.options;
+        const displayHint = translatedQ?.hint ?? activeQuestion.hint;
+        const displayItemName = translatedI?.name ?? activeItem.name;
+        
+        return (
         <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/80 backdrop-blur-sm p-0 md:p-4">
           <div className="relative w-full md:max-w-lg md:mx-4 animate-scale-in max-h-[85vh] md:max-h-[90vh] overflow-y-auto">
             <div className={`bg-slate-900 md:bg-slate-900/95 backdrop-blur-md rounded-t-3xl md:rounded-2xl p-4 md:p-6 shadow-2xl border-t-2 md:border-2 transition-colors duration-300 ${
@@ -789,7 +817,7 @@ export default function Home() {
               <div className="flex items-center gap-2 md:gap-3 mb-3 md:mb-4 pb-3 md:pb-4 border-b border-slate-700">
                 <span className="text-3xl md:text-4xl">{activeItem.icon}</span>
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-base md:text-lg font-bold text-white truncate">{activeItem.name}</h3>
+                  <h3 className="text-base md:text-lg font-bold text-white truncate">{displayItemName}</h3>
                 </div>
                 {/* Lives indicator */}
                 <div className="flex gap-0.5">
@@ -809,7 +837,7 @@ export default function Home() {
               {playersInSameRoom.length > 0 && !showQuizResult && (
                 <div className="mb-3 p-2 bg-red-500/20 border border-red-500/50 rounded-lg">
                   <p className="text-red-400 text-xs md:text-sm text-center font-bold">
-                    ⚡ {playersInSameRoom.length} competitor{playersInSameRoom.length > 1 ? 's' : ''} - hurry!
+                    ⚡ {playersInSameRoom.length} {t.competitorInRoom}
                   </p>
                 </div>
               )}
@@ -824,23 +852,23 @@ export default function Home() {
                   {isAnswerCorrect ? (
                     <div className="flex items-center justify-center gap-2">
                       <span className="text-xl md:text-2xl">✅</span>
-                      <span>Correct! +{100 + (showingHint ? 0 : 50)} pts!</span>
+                      <span>{t.correct} +{100 + (showingHint ? 0 : 50)} pts!</span>
                     </div>
                   ) : (
                     <div className="flex items-center justify-center gap-2">
                       <span className="text-xl md:text-2xl">❌</span>
-                      <span>{wrongAnswers >= maxWrongAnswers ? 'EJECTED!' : `${maxWrongAnswers - wrongAnswers} left`}</span>
+                      <span>{wrongAnswers >= maxWrongAnswers ? t.ejected : `${maxWrongAnswers - wrongAnswers} ${t.livesLeft}`}</span>
                     </div>
                   )}
                 </div>
               )}
 
               {/* Question */}
-              <h3 className="text-base md:text-xl font-bold text-white mb-4 md:mb-6">{activeQuestion.question}</h3>
+              <h3 className="text-base md:text-xl font-bold text-white mb-4 md:mb-6">{displayQuestion}</h3>
 
               {/* Answer buttons - Larger on mobile for easy tapping */}
               <div className="space-y-2 md:space-y-3 mb-4 md:mb-6">
-                {activeQuestion.options.map((option, index) => {
+                {displayOptions.map((option, index) => {
                   // Determine button styling based on state
                   let buttonClass = 'bg-slate-800 active:bg-slate-600 border-slate-600';
                   
@@ -891,13 +919,13 @@ export default function Home() {
                   >
                     <span className="text-lg md:text-xl">💡</span>
                     <span className="text-sm font-medium">
-                      {showingHint ? 'Hide Hint' : 'Need a Hint?'} (-50 pts)
+                      {showingHint ? t.hideHint : t.needHint} (-50 pts)
                     </span>
                   </button>
 
                   {showingHint && (
                     <div className="mt-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
-                      <p className="text-amber-200 text-sm">{activeQuestion.hint}</p>
+                      <p className="text-amber-200 text-sm">{displayHint}</p>
                     </div>
                   )}
                 </div>
@@ -905,7 +933,8 @@ export default function Home() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Transition overlay */}
       {isTransitioning && (

@@ -13,7 +13,19 @@ export interface Question {
   options: string[];
   correctAnswer: number;
   hint: string;
-  voiceScript?: string; // For Eleven Labs
+  voiceScript?: string;
+}
+
+export interface InteractiveItem {
+  id: string;
+  name: string;
+  icon: string;
+  position: { x: number; y: number };
+  size: { width: number; height: number };
+  questionId: string; // Links to a question
+  isCompleted: boolean;
+  description: string;
+  glowColor: string;
 }
 
 export interface Room {
@@ -26,6 +38,8 @@ export interface Room {
   icon: string;
   questions: Question[];
   clues: string[];
+  items: InteractiveItem[];
+  exitDoor: { x: number; y: number }; // Door position to next room
 }
 
 export interface Player {
@@ -34,6 +48,10 @@ export interface Player {
   color: PlayerColor;
   position: { x: number; y: number };
   isAlive: boolean;
+  isMoving: boolean;
+  direction: 'left' | 'right' | 'up' | 'down';
+  score: number;
+  isAI?: boolean;
 }
 
 export type PlayerColor = 
@@ -52,22 +70,38 @@ export interface GameState {
   currentRoomIndex: number;
   wrongAnswers: number;
   maxWrongAnswers: number;
-  currentQuestionIndex: number;
   isGameOver: boolean;
   isVictory: boolean;
-  score: number;
-  player: Player;
-  answeredQuestions: Set<string>;
+  isEjecting: boolean;
+  isCelebrating: boolean; // New: for victory dance animation
+  players: Player[];
+  currentPlayerId: string;
+  completedItems: Set<string>;
+  activeItem: InteractiveItem | null;
+  activeQuestion: Question | null;
   showingHint: boolean;
   isTransitioning: boolean;
+  canExitRoom: boolean;
+  gameMode: 'exploration' | 'quiz';
 }
 
 export interface GameActions {
+  movePlayer: (playerId: string, dx: number, dy: number) => void;
+  interactWithItem: (item: InteractiveItem) => void;
   answerQuestion: (answerIndex: number) => void;
-  nextQuestion: () => void;
+  closeQuiz: () => void;
   nextRoom: () => void;
   resetGame: () => void;
   toggleHint: () => void;
   setTransitioning: (value: boolean) => void;
-  movePlayer: (x: number, y: number) => void;
+  updateAIPlayer: () => void;
+  completeEjection: () => void;
+  completeCelebration: () => void; // New: called after victory animation
+}
+
+export interface KeysPressed {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
 }

@@ -5,7 +5,11 @@ import { useGameStore } from '@/lib/gameStore';
 import AmongUsCharacter from './AmongUsCharacter';
 
 export const GameOver: React.FC = () => {
-  const { isVictory, score, player, resetGame, currentRoomIndex } = useGameStore();
+  const { isVictory, players, resetGame, currentRoomIndex } = useGameStore();
+  const mainPlayer = players.find(p => !p.isAI);
+  const totalScore = players.reduce((sum, p) => sum + p.score, 0);
+
+  if (!mainPlayer) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
@@ -37,13 +41,20 @@ export const GameOver: React.FC = () => {
               : 'bg-gradient-to-br from-red-900 to-rose-800 border-2 border-red-500'
           }`}
         >
-          {/* Character */}
-          <div className="flex justify-center mb-4">
-            <AmongUsCharacter
-              color={player.color}
-              size={120}
-              isAlive={isVictory}
-            />
+          {/* Characters */}
+          <div className="flex justify-center gap-4 mb-4">
+            {players.map((player) => (
+              <div key={player.id} className="relative">
+                <AmongUsCharacter
+                  color={player.color}
+                  size={isVictory ? 100 : 80}
+                  isAlive={isVictory || player.isAI}
+                />
+                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-black/70 px-2 py-0.5 rounded text-xs text-white whitespace-nowrap">
+                  {player.name} {player.isAI ? '🤖' : ''}
+                </div>
+              </div>
+            ))}
           </div>
 
           {/* Title */}
@@ -58,7 +69,7 @@ export const GameOver: React.FC = () => {
           {/* Subtitle */}
           <p className="text-white/80 text-lg mb-6">
             {isVictory
-              ? 'You escaped all the rooms!'
+              ? 'Your crew escaped all the rooms!'
               : 'Too many wrong answers...'}
           </p>
 
@@ -66,8 +77,8 @@ export const GameOver: React.FC = () => {
           <div className="bg-black/30 rounded-xl p-4 mb-6">
             <div className="grid grid-cols-2 gap-4 text-white">
               <div>
-                <p className="text-sm opacity-60">Final Score</p>
-                <p className="text-2xl font-bold">{score}</p>
+                <p className="text-sm opacity-60">Total Score</p>
+                <p className="text-2xl font-bold">{totalScore}</p>
               </div>
               <div>
                 <p className="text-sm opacity-60">Rooms Cleared</p>
@@ -76,19 +87,36 @@ export const GameOver: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {/* Individual scores */}
+            <div className="mt-4 pt-4 border-t border-white/20">
+              <p className="text-sm opacity-60 mb-2">Player Scores</p>
+              {players.map((player) => (
+                <div key={player.id} className="flex justify-between text-sm">
+                  <span className="flex items-center gap-1">
+                    <span
+                      className="w-3 h-3 rounded-full"
+                      style={{ backgroundColor: player.color }}
+                    />
+                    {player.name} {player.isAI ? '🤖' : ''}
+                  </span>
+                  <span className="font-bold">{player.score}</span>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Ejection animation message */}
           {!isVictory && (
             <div className="mb-6 p-4 bg-black/40 rounded-xl">
               <p className="text-red-200 animate-pulse">
-                <span className="font-bold text-white">{player.name}</span> was
+                <span className="font-bold text-white">{mainPlayer.name}</span> was
                 ejected.
               </p>
               <p className="text-sm text-red-300 mt-2">
                 {currentRoomIndex === 0
-                  ? 'They never made it past the first room.'
-                  : `They made it through ${currentRoomIndex} room${currentRoomIndex > 1 ? 's' : ''}.`}
+                  ? 'The crew never made it past the first room.'
+                  : `The crew made it through ${currentRoomIndex} room${currentRoomIndex > 1 ? 's' : ''}.`}
               </p>
             </div>
           )}
@@ -108,7 +136,7 @@ export const GameOver: React.FC = () => {
           {/* Tip for defeated players */}
           {!isVictory && (
             <p className="mt-4 text-xs text-white/50">
-              Tip: Use hints if you&apos;re stuck. They only cost 50 points!
+              Tip: Explore carefully and use hints if you&apos;re stuck!
             </p>
           )}
         </div>

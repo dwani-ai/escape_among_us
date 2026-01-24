@@ -89,6 +89,45 @@ docker run -p 3000:3000 escape-among-us
 
 The game will be available at `http://localhost:3000`
 
+### ☁️ GCP Cloud Run Deployment
+
+```bash
+# Set your project ID
+export PROJECT_ID=your-gcp-project-id
+
+# Build and push to Google Container Registry
+docker build -t gcr.io/$PROJECT_ID/escape-among-us .
+docker push gcr.io/$PROJECT_ID/escape-among-us
+
+# Or use Cloud Build
+gcloud builds submit --tag gcr.io/$PROJECT_ID/escape-among-us
+
+# Deploy to Cloud Run
+gcloud run deploy escape-among-us \
+  --image gcr.io/$PROJECT_ID/escape-among-us \
+  --platform managed \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --port 3000 \
+  --memory 512Mi \
+  --cpu 1 \
+  --min-instances 0 \
+  --max-instances 10
+```
+
+### ☁️ GCP Compute Engine Deployment
+
+```bash
+# SSH into your VM
+gcloud compute ssh your-vm-name --zone=us-central1-a
+
+# Pull and run the container
+docker pull gcr.io/$PROJECT_ID/escape-among-us
+docker run -d -p 80:3000 --restart=always gcr.io/$PROJECT_ID/escape-among-us
+```
+
+**Note:** The server binds to `0.0.0.0` to accept external connections. Make sure your firewall rules allow traffic on port 3000 (or 80 if you're mapping ports).
+
 ## 🎯 How to Play
 
 ### Creating a Game
@@ -121,6 +160,30 @@ The game will be available at `http://localhost:3000`
 - Each player has a randomized room order
 - First to escape all 5 rooms wins!
 
+### 🏁 Room Competition
+When **2+ players** are in the same room:
+- **Race Mode** activates - first to complete wins!
+- The winner proceeds to the next room
+- All other players in that room are **EJECTED**!
+
+### ⚔️ Face-Off Duels
+Challenge other players in the same room to a Face-Off:
+1. **Click** on another player to initiate
+2. **Select 3 Yes/No questions** from a list of 10
+3. The challenged player must answer all 3 questions
+4. **If they get any wrong** → They're ejected! ✅
+5. **If they answer all 3 correctly** → YOU get ejected! 💀
+
+| Face-Off Risk/Reward |
+|---------------------|
+| **High Risk**: If they answer all correctly, you're out! |
+| **High Reward**: Eliminate competitors instantly! |
+
+**Strategy Tips:**
+- Pick tricky questions to maximize your chances
+- Use face-offs when you're behind in the race
+- Be careful - smart players can turn your challenge against you!
+
 ## 🗺️ Map View
 
 Press the **"🗺️ Map"** button to see:
@@ -151,6 +214,10 @@ Click the **"💬"** button to open chat:
 │   ├── components/
 │   │   ├── AmongUsCharacter.tsx   # SVG character
 │   │   ├── EjectionAnimation.tsx  # Ejection sequence
+│   │   ├── FaceOffSelectModal.tsx # Choose duel questions
+│   │   ├── FaceOffQuestionModal.tsx # Answer Yes/No
+│   │   ├── FaceOffResultModal.tsx # Duel outcome
+│   │   ├── FaceOffWaitingModal.tsx # Spectator view
 │   │   ├── GameCanvas.tsx         # Game world
 │   │   ├── Lobby.tsx              # Create/Join screens
 │   │   ├── MapView.tsx            # Player map
@@ -158,7 +225,8 @@ Click the **"💬"** button to open chat:
 │   │   ├── QuizModal.tsx          # Quiz interface
 │   │   └── VictoryAnimation.tsx   # Win celebration
 │   ├── data/
-│   │   └── rooms.ts       # Room data & questions
+│   │   ├── rooms.ts       # Room data & questions
+│   │   └── faceoffQuestions.ts  # Yes/No duel questions
 │   ├── hooks/
 │   │   └── useSocket.ts   # Socket.io hook
 │   └── lib/
@@ -196,6 +264,9 @@ Click the **"💬"** button to open chat:
 - `wrong-answer` - Report wrong answer
 - `room-completed` - Move to next room
 - `chat-message` - Send chat message
+- `faceoff-challenge` - Initiate face-off duel
+- `faceoff-select-questions` - Choose 3 questions
+- `faceoff-answer` - Answer Yes/No question
 
 ### Server → Client
 - `game-created` - Session created
@@ -206,6 +277,13 @@ Click the **"💬"** button to open chat:
 - `player-moved` - Other player moved
 - `player-ejected` - Someone ejected
 - `chat-message` - New chat message
+- `room-competition-lost` - Lost room race
+- `faceoff-select-questions` - Select questions UI
+- `faceoff-challenge-received` - Being challenged
+- `faceoff-started` - Face-off beginning
+- `faceoff-question` - Next question to answer
+- `faceoff-answer-result` - Answer feedback
+- `faceoff-completed` - Face-off ended
 
 ## 🎨 Customization
 

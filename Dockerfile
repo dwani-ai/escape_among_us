@@ -23,6 +23,9 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+# Bind to all interfaces for cloud deployments (GCP, AWS, etc.)
+ENV HOSTNAME="0.0.0.0"
+ENV PORT=3000
 
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
@@ -35,11 +38,14 @@ COPY --from=builder /app/.next/static ./.next/static
 # Copy the custom server
 COPY --from=builder /app/server.js ./server.js
 
+# Install socket.io for the custom server (not included in Next.js standalone)
+RUN npm install socket.io@4 --no-save
+
+# Change ownership of the app directory
+RUN chown -R nextjs:nodejs /app
+
 USER nextjs
 
 EXPOSE 3000
-
-ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
 
 CMD ["node", "server.js"]

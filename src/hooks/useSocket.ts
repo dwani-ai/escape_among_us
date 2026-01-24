@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { GameSession, MultiplayerPlayer, ChatMessage } from '@/lib/multiplayerTypes';
+import { GameSession, MultiplayerPlayer, ChatMessage, FaceOff, FaceOffQuestion, FaceOffChallenge } from '@/lib/multiplayerTypes';
+import { PlayerColor } from '@/lib/types';
 
 interface RoomCompetitionLostData {
   winnerId: string;
@@ -13,9 +14,39 @@ interface RoomCompetitionLostData {
 interface PlayerEjectedData {
   playerId: string;
   playerName: string;
-  reason: 'wrong_answers' | 'room_competition';
+  reason: 'wrong_answers' | 'room_competition' | 'faceoff_lost' | 'faceoff_backfire';
   winnerId?: string;
   winnerName?: string;
+  message: string;
+}
+
+interface FaceOffSelectData {
+  faceOff: FaceOff;
+  availableQuestions: FaceOffQuestion[];
+  targetName: string;
+}
+
+interface FaceOffQuestionData {
+  question: { id: string; question: string; category: string };
+  questionNumber: number;
+  totalQuestions: number;
+  correctSoFar: number;
+}
+
+interface FaceOffAnswerResultData {
+  correct: boolean;
+  correctAnswer: boolean;
+  correctSoFar: number;
+  questionNumber: number;
+}
+
+interface FaceOffCompletedData {
+  faceOff: FaceOff;
+  ejectedId: string;
+  ejectedName: string;
+  survivorId: string;
+  survivorName: string;
+  reason: string;
   message: string;
 }
 
@@ -28,6 +59,14 @@ interface UseSocketReturn {
   chatMessages: ChatMessage[];
   competitionLost: RoomCompetitionLostData | null;
   lastEjection: PlayerEjectedData | null;
+  
+  // Face-off state
+  faceOffSelectData: FaceOffSelectData | null;
+  faceOffChallenge: FaceOffChallenge | null;
+  faceOffActive: FaceOff | null;
+  faceOffQuestion: FaceOffQuestionData | null;
+  faceOffAnswerResult: FaceOffAnswerResultData | null;
+  faceOffCompleted: FaceOffCompletedData | null;
   
   // Actions
   createGame: (playerName: string, playerColor: string) => void;
@@ -42,6 +81,12 @@ interface UseSocketReturn {
   leaveGame: () => void;
   clearCompetitionLost: () => void;
   clearEjection: () => void;
+  
+  // Face-off actions
+  initiateFaceOff: (targetPlayerId: string, roomTheme: string) => void;
+  selectFaceOffQuestions: (questionIds: string[]) => void;
+  answerFaceOff: (answer: boolean) => void;
+  clearFaceOffState: () => void;
 }
 
 export function useSocket(): UseSocketReturn {
@@ -55,17 +100,32 @@ export function useSocket(): UseSocketReturn {
   const [lastEjection, setLastEjection] = useState<PlayerEjectedData | null>(null);
   const gameCodeRef = useRef<string | null>(null);
 
+  // Face-off state
+  const [faceOffSelectData, setFaceOffSelectData] = useState<FaceOffSelectData | null>(null);
+  const [faceOffChallenge, setFaceOffChallenge] = useState<FaceOffChallenge | null>(null);
+  const [faceOffActive, setFaceOffActive] = useState<FaceOff | null>(null);
+  const [faceOffQuestion, setFaceOffQuestion] = useState<FaceOffQuestionData | null>(null);
+  const [faceOffAnswerResult, setFaceOffAnswerResult] = useState<FaceOffAnswerResultData | null>(null);
+  const [faceOffCompleted, setFaceOffCompleted] = useState<FaceOffCompletedData | null>(null);
+
   useEffect(() => {
-    // Connect to socket server
-    const socket = io({
+    // Connect to socket server - uses current host automatically
+    // Works for both local development and cloud deployments
+    const socketUrl = typeof window !== 'undefined' ? window.location.origin : '';
+    
+    const socket = io(socketUrl, {
       path: '/socket.io',
       transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
+      timeout: 20000,
     });
 
     socketRef.current = socket;
 
     socket.on('connect', () => {
-      console.log('Socket connected:', socket.id);
+      console.log('Socket connected:', socket.id, 'to', socketUrl);
       setIsConnected(true);
       setError(null);
     });
@@ -136,7 +196,56 @@ export function useSocket(): UseSocketReturn {
     });
 
     socket.on('chat-message', (message: ChatMessage) => {
-      setChatMessages(prev => [...prev.slice(-49), message]); // Keep last 50 messages
+      setChatMessages(prev => [...prev.slice(-49), message]);
+    });
+
+    // Face-off events
+    socket.on('faceoff-select-questions', (data: FaceOffSelectData) => {
+      console.log('Face-off: Select questions', data);
+      setFaceOffSelectData(data);
+    });
+
+    socket.on('faceoff-challenge-received', ({ challenge, message }) => {
+      console.log('Face-off challenge received:', challenge, message);
+      setFaceOffChallenge(challenge);
+    });
+
+    socket.on('faceoff-started', ({ faceOff }) => {
+      console.log('Face-off started:', faceOff);
+      setFaceOffActive(faceOff);
+      setFaceOffSelectData(null);
+      setFaceOffChallenge(null);
+    });
+
+    socket.on('faceoff-question', (data: FaceOffQuestionData) => {
+      console.log('Face-off question:', data);
+      setFaceOffQuestion(data);
+      setFaceOffAnswerResult(null);
+    });
+
+    socket.on('faceoff-answer-result', (data: FaceOffAnswerResultData) => {
+      console.log('Face-off answer result:', data);
+      setFaceOffAnswerResult(data);
+    });
+
+    socket.on('faceoff-completed', (data: FaceOffCompletedData) => {
+      console.log('Face-off completed:', data);
+      setFaceOffCompleted(data);
+      setFaceOffActive(null);
+      setFaceOffQuestion(null);
+    });
+
+    socket.on('faceoff-cancelled', ({ reason }) => {
+      console.log('Face-off cancelled:', reason);
+      setFaceOffSelectData(null);
+      setFaceOffChallenge(null);
+      setFaceOffActive(null);
+      setFaceOffQuestion(null);
+      setFaceOffAnswerResult(null);
+    });
+
+    socket.on('faceoff-initiated', ({ challengerName, challengedName }) => {
+      console.log(`Face-off initiated: ${challengerName} vs ${challengedName}`);
     });
 
     socket.on('error', ({ message }) => {
@@ -212,6 +321,7 @@ export function useSocket(): UseSocketReturn {
     setError(null);
     setCompetitionLost(null);
     setLastEjection(null);
+    clearFaceOffState();
   }, []);
 
   const clearCompetitionLost = useCallback(() => {
@@ -220,6 +330,44 @@ export function useSocket(): UseSocketReturn {
 
   const clearEjection = useCallback(() => {
     setLastEjection(null);
+  }, []);
+
+  // Face-off actions
+  const initiateFaceOff = useCallback((targetPlayerId: string, roomTheme: string) => {
+    if (socketRef.current && gameCodeRef.current) {
+      socketRef.current.emit('faceoff-challenge', { 
+        gameCode: gameCodeRef.current, 
+        targetPlayerId, 
+        roomTheme 
+      });
+    }
+  }, []);
+
+  const selectFaceOffQuestions = useCallback((questionIds: string[]) => {
+    if (socketRef.current && gameCodeRef.current) {
+      socketRef.current.emit('faceoff-select-questions', { 
+        gameCode: gameCodeRef.current, 
+        questionIds 
+      });
+    }
+  }, []);
+
+  const answerFaceOff = useCallback((answer: boolean) => {
+    if (socketRef.current && gameCodeRef.current) {
+      socketRef.current.emit('faceoff-answer', { 
+        gameCode: gameCodeRef.current, 
+        answer 
+      });
+    }
+  }, []);
+
+  const clearFaceOffState = useCallback(() => {
+    setFaceOffSelectData(null);
+    setFaceOffChallenge(null);
+    setFaceOffActive(null);
+    setFaceOffQuestion(null);
+    setFaceOffAnswerResult(null);
+    setFaceOffCompleted(null);
   }, []);
 
   return {
@@ -231,6 +379,12 @@ export function useSocket(): UseSocketReturn {
     chatMessages,
     competitionLost,
     lastEjection,
+    faceOffSelectData,
+    faceOffChallenge,
+    faceOffActive,
+    faceOffQuestion,
+    faceOffAnswerResult,
+    faceOffCompleted,
     createGame,
     joinGame,
     toggleReady,
@@ -243,5 +397,9 @@ export function useSocket(): UseSocketReturn {
     leaveGame,
     clearCompetitionLost,
     clearEjection,
+    initiateFaceOff,
+    selectFaceOffQuestions,
+    answerFaceOff,
+    clearFaceOffState,
   };
 }

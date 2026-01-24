@@ -22,6 +22,10 @@ import CluePanel from '@/components/CluePanel';
 import MobileControls from '@/components/MobileControls';
 import MobileHUD from '@/components/MobileHUD';
 import Leaderboard from '@/components/Leaderboard';
+import Confetti from '@/components/Confetti';
+import ComboDisplay from '@/components/ComboDisplay';
+import QuestionTimer from '@/components/QuestionTimer';
+import PointsPopup from '@/components/PointsPopup';
 
 export default function Home() {
   const { t, getRoom: getTranslatedRoom } = useLanguage();
@@ -55,6 +59,16 @@ export default function Home() {
   const [elapsedTime, setElapsedTime] = useState(0);
   const [savedEntry, setSavedEntry] = useState<LeaderboardEntry | null>(null);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  
+  // Combo and visual effects
+  const [combo, setCombo] = useState(0);
+  const [showCombo, setShowCombo] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [pointsEarned, setPointsEarned] = useState(0);
+  const [showPoints, setShowPoints] = useState(false);
+  const [bonusText, setBonusText] = useState('');
+  const [questionStartTime, setQuestionStartTime] = useState<number | null>(null);
+  const QUESTION_TIME_LIMIT = 20; // seconds per question
 
   const keysPressed = useRef({ up: false, down: false, left: false, right: false });
   const mobileInput = useRef({ up: false, down: false, left: false, right: false });
@@ -333,6 +347,8 @@ export default function Home() {
     if (question) {
       setActiveItem(item);
       setActiveQuestion(question);
+      setQuestionStartTime(Date.now());
+      setShowingHint(false);
     }
   };
 
@@ -359,16 +375,54 @@ export default function Home() {
 
     const isCorrect = answerIndex === activeQuestion.correctAnswer;
     
+    // Calculate time taken and speed bonus
+    const timeTaken = questionStartTime ? (Date.now() - questionStartTime) / 1000 : QUESTION_TIME_LIMIT;
+    const timeRemaining = Math.max(0, QUESTION_TIME_LIMIT - timeTaken);
+    const speedBonus = Math.floor(timeRemaining * 5); // 5 points per second remaining
+    
     // Show feedback immediately
     setSelectedAnswer(answerIndex);
     setIsAnswerCorrect(isCorrect);
     setShowQuizResult(true);
     
     if (isCorrect) {
-      const newScore = score + 100 + (showingHint ? 0 : 50);
+      // Update combo
+      const newCombo = combo + 1;
+      setCombo(newCombo);
+      
+      // Calculate multiplier based on combo
+      const multiplier = newCombo >= 5 ? 3 : newCombo >= 3 ? 2 : newCombo >= 2 ? 1.5 : 1;
+      
+      // Calculate points: base + no-hint bonus + speed bonus, then multiply
+      const basePoints = 100;
+      const hintBonus = showingHint ? 0 : 50;
+      const rawPoints = basePoints + hintBonus + speedBonus;
+      const totalPoints = Math.floor(rawPoints * multiplier);
+      
+      const newScore = score + totalPoints;
       setScore(newScore);
       setCompletedItems(prev => [...prev, activeItem.id]);
       sendItemCompleted(activeItem.id, newScore);
+      
+      // Show visual effects
+      setShowConfetti(true);
+      setPointsEarned(totalPoints);
+      setBonusText(
+        multiplier > 1 
+          ? `${multiplier}x Combo! +${speedBonus} Speed Bonus!` 
+          : speedBonus > 30 
+            ? `+${speedBonus} Speed Bonus!` 
+            : ''
+      );
+      setShowPoints(true);
+      setShowCombo(newCombo >= 2);
+      
+      // Reset visual effects
+      setTimeout(() => {
+        setShowConfetti(false);
+        setShowPoints(false);
+        setShowCombo(false);
+      }, 2000);
       
       // Close quiz after showing result
       setTimeout(() => {
@@ -377,8 +431,12 @@ export default function Home() {
         setShowingHint(false);
         setSelectedAnswer(null);
         setShowQuizResult(false);
+        setQuestionStartTime(null);
       }, 1500);
     } else {
+      // Reset combo on wrong answer
+      setCombo(0);
+      
       const newWrong = wrongAnswers + 1;
       setWrongAnswers(newWrong);
       sendWrongAnswer(newWrong);
@@ -390,6 +448,7 @@ export default function Home() {
           setActiveItem(null);
           setSelectedAnswer(null);
           setShowQuizResult(false);
+          setQuestionStartTime(null);
           setIsEjecting(true);
         }, 2000);
       } else {
@@ -401,6 +460,37 @@ export default function Home() {
       }
     }
   };
+
+  // Handle time running out
+  const handleTimeUp = useCallback(() => {
+    if (!activeQuestion || !activeItem || showQuizResult) return;
+    
+    // Treat as wrong answer
+    setSelectedAnswer(-1); // No selection
+    setIsAnswerCorrect(false);
+    setShowQuizResult(true);
+    setCombo(0); // Reset combo
+    
+    const newWrong = wrongAnswers + 1;
+    setWrongAnswers(newWrong);
+    sendWrongAnswer(newWrong);
+
+    if (newWrong >= maxWrongAnswers) {
+      setTimeout(() => {
+        setActiveQuestion(null);
+        setActiveItem(null);
+        setSelectedAnswer(null);
+        setShowQuizResult(false);
+        setQuestionStartTime(null);
+        setIsEjecting(true);
+      }, 2000);
+    } else {
+      setTimeout(() => {
+        setSelectedAnswer(null);
+        setShowQuizResult(false);
+      }, 1500);
+    }
+  }, [activeQuestion, activeItem, showQuizResult, wrongAnswers, maxWrongAnswers, sendWrongAnswer]);
 
   const handleEjectionComplete = () => {
     setIsEjecting(false);
@@ -913,6 +1003,27 @@ export default function Home() {
                 </div>
               </div>
 
+              {/* Timer */}
+              {!showQuizResult && (
+                <div className="mb-3">
+                  <QuestionTimer
+                    duration={QUESTION_TIME_LIMIT}
+                    isActive={!!activeQuestion && !showQuizResult}
+                    onTimeUp={handleTimeUp}
+                    isPaused={showQuizResult}
+                  />
+                </div>
+              )}
+
+              {/* Combo indicator */}
+              {combo >= 2 && !showQuizResult && (
+                <div className="mb-3 text-center">
+                  <span className="inline-flex items-center gap-1 px-3 py-1 bg-gradient-to-r from-orange-500/20 to-red-500/20 border border-orange-500/50 rounded-full text-orange-400 text-sm font-bold">
+                    🔥 {combo}x Streak! (x{combo >= 5 ? '3' : combo >= 3 ? '2' : '1.5'} Multiplier)
+                  </span>
+                </div>
+              )}
+
               {/* Competition warning */}
               {playersInSameRoom.length > 0 && !showQuizResult && (
                 <div className="mb-3 p-2 bg-red-500/20 border border-red-500/50 rounded-lg">
@@ -926,18 +1037,21 @@ export default function Home() {
               {showQuizResult && (
                 <div className={`mb-3 p-2 md:p-3 rounded-xl text-center font-bold text-base md:text-lg ${
                   isAnswerCorrect 
-                    ? 'bg-green-500/20 border-2 border-green-500 text-green-400' 
-                    : 'bg-red-500/20 border-2 border-red-500 text-red-400'
+                    ? 'bg-green-500/20 border-2 border-green-500 text-green-400 animate-correct-glow' 
+                    : 'bg-red-500/20 border-2 border-red-500 text-red-400 animate-wrong-shake'
                 }`}>
                   {isAnswerCorrect ? (
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="text-xl md:text-2xl">✅</span>
-                      <span>{t.correct} +{100 + (showingHint ? 0 : 50)} pts!</span>
+                    <div className="flex flex-col items-center justify-center gap-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl md:text-2xl">✅</span>
+                        <span>{t.correct} +{pointsEarned} pts!</span>
+                      </div>
+                      {bonusText && <span className="text-xs text-yellow-400">{bonusText}</span>}
                     </div>
                   ) : (
                     <div className="flex items-center justify-center gap-2">
                       <span className="text-xl md:text-2xl">❌</span>
-                      <span>{wrongAnswers >= maxWrongAnswers ? t.ejected : `${maxWrongAnswers - wrongAnswers} ${t.livesLeft}`}</span>
+                      <span>{selectedAnswer === -1 ? "Time's up!" : wrongAnswers >= maxWrongAnswers ? t.ejected : `${maxWrongAnswers - wrongAnswers} ${t.livesLeft}`}</span>
                     </div>
                   )}
                 </div>
@@ -1134,6 +1248,11 @@ export default function Home() {
           onComplete={handleCompetitionLostComplete}
         />
       )}
+
+      {/* Visual Effects */}
+      <Confetti active={showConfetti} />
+      <ComboDisplay streak={combo} multiplier={combo >= 5 ? 3 : combo >= 3 ? 2 : combo >= 2 ? 1.5 : 1} show={showCombo} />
+      <PointsPopup points={pointsEarned} bonusText={bonusText} show={showPoints} isPositive={true} />
 
       {/* Ejection Animation (wrong answers) */}
       {isEjecting && currentPlayer && (

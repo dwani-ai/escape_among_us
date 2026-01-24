@@ -9,11 +9,10 @@ import MultiplayerHUD from '@/components/MultiplayerHUD';
 import AmongUsCharacter from '@/components/AmongUsCharacter';
 import InteractiveItemComponent from '@/components/InteractiveItem';
 import ExitDoor from '@/components/ExitDoor';
-import QuizModal from '@/components/QuizModal';
 import EjectionAnimation from '@/components/EjectionAnimation';
 import VictoryAnimation from '@/components/VictoryAnimation';
+import CompetitionLostAnimation from '@/components/CompetitionLostAnimation';
 import CluePanel from '@/components/CluePanel';
-import { useGameStore } from '@/lib/gameStore';
 
 export default function Home() {
   const [mounted, setMounted] = useState(false);
@@ -28,6 +27,8 @@ export default function Home() {
   const [showingHint, setShowingHint] = useState(false);
   const [isEjecting, setIsEjecting] = useState(false);
   const [isCelebrating, setIsCelebrating] = useState(false);
+  const [isCompetitionLost, setIsCompetitionLost] = useState(false);
+  const [competitionWinner, setCompetitionWinner] = useState<string>('');
   const [isFinished, setIsFinished] = useState(false);
   const [nearbyItem, setNearbyItem] = useState<InteractiveItem | null>(null);
   const [canExit, setCanExit] = useState(false);
@@ -37,12 +38,12 @@ export default function Home() {
   const gameLoopRef = useRef<number | null>(null);
 
   const {
-    socket,
     isConnected,
     gameSession,
     playerId,
     error,
     chatMessages,
+    competitionLost,
     createGame,
     joinGame,
     toggleReady,
@@ -53,6 +54,7 @@ export default function Home() {
     sendRoomCompleted,
     sendChatMessage,
     leaveGame,
+    clearCompetitionLost,
   } = useSocket();
 
   // Hydration fix
@@ -60,15 +62,32 @@ export default function Home() {
     setMounted(true);
   }, []);
 
+  // Handle competition lost event
+  useEffect(() => {
+    if (competitionLost) {
+      setIsCompetitionLost(true);
+      setCompetitionWinner(competitionLost.winnerName);
+      clearCompetitionLost();
+    }
+  }, [competitionLost, clearCompetitionLost]);
+
   // Get current player and room data
   const currentPlayer = gameSession?.players.find(p => p.id === playerId);
-  const actualRoomIndex = currentPlayer?.roomOrder?.[currentRoomIndex] ?? currentRoomIndex;
+  const roomOrder = currentPlayer?.roomOrder ?? [0, 1, 2, 3, 4];
+  const actualRoomIndex = roomOrder[currentRoomIndex] ?? currentRoomIndex;
   const currentRoom = rooms[actualRoomIndex];
   const maxWrongAnswers = 3;
 
+  // Find players in the same actual room (competitors)
+  const playersInSameRoom = gameSession?.players.filter(p => {
+    if (p.id === playerId || !p.isAlive) return false;
+    const playerActualRoom = p.roomOrder?.[p.currentRoomIndex] ?? p.currentRoomIndex;
+    return playerActualRoom === actualRoomIndex && p.currentRoomIndex === currentRoomIndex;
+  }) ?? [];
+
   // Keyboard controls
   useEffect(() => {
-    if (!gameSession || gameSession.status !== 'playing' || activeQuestion || isEjecting || isCelebrating || isFinished) {
+    if (!gameSession || gameSession.status !== 'playing' || activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost) {
       return;
     }
 
@@ -129,11 +148,11 @@ export default function Home() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [gameSession, activeQuestion, nearbyItem, canExit, isEjecting, isCelebrating, isFinished]);
+  }, [gameSession, activeQuestion, nearbyItem, canExit, isEjecting, isCelebrating, isFinished, isCompetitionLost]);
 
   // Game loop
   useEffect(() => {
-    if (!gameSession || gameSession.status !== 'playing' || activeQuestion || isEjecting || isCelebrating || isFinished) {
+    if (!gameSession || gameSession.status !== 'playing' || activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost) {
       return;
     }
 
@@ -180,7 +199,7 @@ export default function Home() {
         cancelAnimationFrame(gameLoopRef.current);
       }
     };
-  }, [gameSession, sendMovement, localDirection, activeQuestion, isEjecting, isCelebrating, isFinished]);
+  }, [gameSession, sendMovement, localDirection, activeQuestion, isEjecting, isCelebrating, isFinished, isCompetitionLost]);
 
   // Check for nearby items and exit
   useEffect(() => {
@@ -231,11 +250,11 @@ export default function Home() {
     } else {
       // Move to next room
       setIsTransitioning(true);
+      sendRoomCompleted(currentRoomIndex + 1);
       setTimeout(() => {
         setCurrentRoomIndex(prev => prev + 1);
         setCompletedItems([]);
         setLocalPosition({ x: 15, y: 70 });
-        sendRoomCompleted(currentRoomIndex + 1);
         setIsTransitioning(false);
       }, 2000);
     }
@@ -282,6 +301,11 @@ export default function Home() {
     setIsFinished(true);
   };
 
+  const handleCompetitionLostComplete = () => {
+    setIsCompetitionLost(false);
+    setIsFinished(true);
+  };
+
   if (!mounted) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
@@ -312,6 +336,10 @@ export default function Home() {
 
   // Game finished screen
   if (isFinished) {
+    const wasEjectedByCompetition = isCompetitionLost;
+    const wasEjectedByWrongAnswers = wrongAnswers >= maxWrongAnswers;
+    const escaped = !wasEjectedByCompetition && !wasEjectedByWrongAnswers && currentRoomIndex >= 4;
+
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
         <div className="bg-slate-800/90 backdrop-blur rounded-3xl p-8 max-w-md w-full text-center">
@@ -319,15 +347,21 @@ export default function Home() {
             <AmongUsCharacter
               color={currentPlayer?.color || 'red'}
               size={120}
-              isAlive={wrongAnswers < maxWrongAnswers}
+              isAlive={escaped}
             />
           </div>
 
           <h1 className={`text-4xl font-black mb-4 ${
-            wrongAnswers >= maxWrongAnswers ? 'text-red-400' : 'text-green-400'
+            escaped ? 'text-green-400' : 'text-red-400'
           }`}>
-            {wrongAnswers >= maxWrongAnswers ? '💀 EJECTED!' : '🎉 ESCAPED!'}
+            {escaped ? '🎉 ESCAPED!' : '💀 EJECTED!'}
           </h1>
+
+          {wasEjectedByCompetition && (
+            <p className="text-orange-400 mb-4">
+              {competitionWinner} completed the room first!
+            </p>
+          )}
 
           <div className="bg-slate-900/50 rounded-xl p-4 mb-6">
             <div className="grid grid-cols-2 gap-4">
@@ -337,7 +371,7 @@ export default function Home() {
               </div>
               <div>
                 <p className="text-slate-400 text-sm">Rooms</p>
-                <p className="text-2xl font-bold text-white">{currentRoomIndex + 1}/5</p>
+                <p className="text-2xl font-bold text-white">{currentRoomIndex + (escaped ? 1 : 0)}/5</p>
               </div>
             </div>
           </div>
@@ -345,14 +379,16 @@ export default function Home() {
           {/* Other players status */}
           <div className="mb-6">
             <p className="text-slate-400 text-sm mb-3">Other Players</p>
-            <div className="flex justify-center gap-4">
+            <div className="flex justify-center gap-4 flex-wrap">
               {gameSession.players
                 .filter(p => p.id !== playerId)
                 .map(p => (
                   <div key={p.id} className="text-center">
                     <AmongUsCharacter color={p.color} size={40} isAlive={p.isAlive} />
                     <p className="text-xs text-white mt-1">{p.name}</p>
-                    <p className="text-xs text-slate-500">Room {Math.min(p.currentRoomIndex + 1, 5)}</p>
+                    <p className="text-xs text-slate-500">
+                      {p.currentRoomIndex >= 5 ? '🏆 Escaped' : p.isAlive ? `Room ${p.currentRoomIndex + 1}` : '💀 Ejected'}
+                    </p>
                   </div>
                 ))}
             </div>
@@ -362,6 +398,8 @@ export default function Home() {
             onClick={() => {
               leaveGame();
               setIsFinished(false);
+              setIsCompetitionLost(false);
+              setCompetitionWinner('');
               setWrongAnswers(0);
               setScore(0);
               setCurrentRoomIndex(0);
@@ -386,6 +424,7 @@ export default function Home() {
           players={gameSession.players}
           currentPlayerId={playerId}
           currentRoomIndex={currentRoomIndex}
+          actualRoomIndex={actualRoomIndex}
           completedItems={completedItems}
           wrongAnswers={wrongAnswers}
           maxWrongAnswers={maxWrongAnswers}
@@ -426,6 +465,9 @@ export default function Home() {
             >
               <span className="mr-2">{currentRoom?.icon}</span>
               {currentRoom?.name}
+              {playersInSameRoom.length > 0 && (
+                <span className="ml-2 text-red-300 animate-pulse">⚔️ RACE!</span>
+              )}
             </div>
           </div>
 
@@ -451,7 +493,11 @@ export default function Home() {
 
           {/* Other players in same room */}
           {gameSession.players
-            .filter(p => p.id !== playerId && p.currentRoomIndex === currentRoomIndex)
+            .filter(p => {
+              if (p.id === playerId || !p.isAlive) return false;
+              const playerActualRoom = p.roomOrder?.[p.currentRoomIndex] ?? p.currentRoomIndex;
+              return playerActualRoom === actualRoomIndex;
+            })
             .map(player => (
               <div
                 key={player.id}
@@ -462,15 +508,15 @@ export default function Home() {
                   transform: 'translate(-50%, -50%)',
                 }}
               >
-                <div className="relative opacity-80">
+                <div className="relative opacity-90">
                   <AmongUsCharacter
                     color={player.color}
                     size={60}
                     isAlive={player.isAlive}
                     direction={player.direction === 'left' ? 'left' : 'right'}
                   />
-                  <div className="absolute -top-5 left-1/2 -translate-x-1/2 bg-black/70 px-2 py-0.5 rounded text-xs text-white whitespace-nowrap">
-                    {player.name}
+                  <div className="absolute -top-5 left-1/2 -translate-x-1/2 bg-red-600/80 px-2 py-0.5 rounded text-xs text-white whitespace-nowrap">
+                    ⚔️ {player.name}
                   </div>
                 </div>
               </div>
@@ -515,6 +561,9 @@ export default function Home() {
               <div className="bg-green-600/90 backdrop-blur px-6 py-3 rounded-xl text-white text-center animate-pulse">
                 <p className="font-bold">🚪 Exit Unlocked!</p>
                 <p className="text-sm">Press <kbd className="bg-white/20 px-2 py-0.5 rounded mx-1">E</kbd> to proceed</p>
+                {playersInSameRoom.length > 0 && (
+                  <p className="text-yellow-300 text-xs mt-1">⚡ Hurry! You&apos;ll eject competitors!</p>
+                )}
               </div>
             </div>
           )}
@@ -550,7 +599,7 @@ export default function Home() {
         </div>
       </div>
 
-      {/* Quiz Modal (inline version for multiplayer) */}
+      {/* Quiz Modal */}
       {activeQuestion && activeItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
           <div className="relative max-w-lg w-full mx-4 animate-scale-in">
@@ -562,6 +611,15 @@ export default function Home() {
                   <p className="text-sm text-slate-400">{activeItem.description}</p>
                 </div>
               </div>
+
+              {/* Competition warning */}
+              {playersInSameRoom.length > 0 && (
+                <div className="mb-4 p-2 bg-red-500/20 border border-red-500/50 rounded-lg">
+                  <p className="text-red-400 text-sm text-center font-bold">
+                    ⚡ {playersInSameRoom.length} competitor{playersInSameRoom.length > 1 ? 's' : ''} in room - hurry!
+                  </p>
+                </div>
+              )}
 
               <div className="flex justify-between items-center mb-4">
                 <span className="text-sm text-slate-400">Answer correctly:</span>
@@ -626,7 +684,17 @@ export default function Home() {
         </div>
       )}
 
-      {/* Ejection Animation */}
+      {/* Competition Lost Animation */}
+      {isCompetitionLost && currentPlayer && (
+        <CompetitionLostAnimation
+          playerName={currentPlayer.name}
+          playerColor={currentPlayer.color}
+          winnerName={competitionWinner}
+          onComplete={handleCompetitionLostComplete}
+        />
+      )}
+
+      {/* Ejection Animation (wrong answers) */}
       {isEjecting && currentPlayer && (
         <EjectionAnimation
           player={{

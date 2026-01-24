@@ -10,6 +10,7 @@ interface MultiplayerHUDProps {
   players: MultiplayerPlayer[];
   currentPlayerId: string | null;
   currentRoomIndex: number;
+  actualRoomIndex: number; // The actual room based on random order
   completedItems: string[];
   wrongAnswers: number;
   maxWrongAnswers: number;
@@ -22,6 +23,7 @@ export const MultiplayerHUD: React.FC<MultiplayerHUDProps> = ({
   players,
   currentPlayerId,
   currentRoomIndex,
+  actualRoomIndex,
   completedItems,
   wrongAnswers,
   maxWrongAnswers,
@@ -34,9 +36,16 @@ export const MultiplayerHUD: React.FC<MultiplayerHUDProps> = ({
   const [chatInput, setChatInput] = useState('');
 
   const currentPlayer = players.find(p => p.id === currentPlayerId);
-  const currentRoom = rooms[currentRoomIndex];
+  const currentRoom = rooms[actualRoomIndex];
   const totalItems = currentRoom?.items.length || 0;
   const completedCount = completedItems.length;
+
+  // Find players in the same actual room (competitors!)
+  const playersInSameRoom = players.filter(p => {
+    if (p.id === currentPlayerId || !p.isAlive) return false;
+    const playerActualRoom = p.roomOrder?.[p.currentRoomIndex] ?? p.currentRoomIndex;
+    return playerActualRoom === actualRoomIndex;
+  });
 
   const handleSendMessage = () => {
     if (chatInput.trim()) {
@@ -65,6 +74,20 @@ export const MultiplayerHUD: React.FC<MultiplayerHUDProps> = ({
           <span className="font-bold text-yellow-400 tracking-wider">{gameCode}</span>
         </div>
 
+        {/* Competitors in room warning */}
+        {playersInSameRoom.length > 0 && (
+          <div className="flex items-center gap-2 bg-red-500/30 backdrop-blur rounded-full px-4 py-2 animate-pulse">
+            <span className="text-red-400 text-sm font-bold">⚠️ {playersInSameRoom.length} competitor{playersInSameRoom.length > 1 ? 's' : ''} in room!</span>
+            <div className="flex -space-x-2">
+              {playersInSameRoom.map((player) => (
+                <div key={player.id} title={player.name}>
+                  <AmongUsCharacter color={player.color} size={24} isAlive={player.isAlive} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Other players mini-view */}
         <div className="flex items-center gap-2 bg-slate-800/80 backdrop-blur rounded-full px-4 py-2">
           <span className="text-xs text-slate-400">Players:</span>
@@ -72,8 +95,8 @@ export const MultiplayerHUD: React.FC<MultiplayerHUDProps> = ({
             {players.slice(0, 4).map((player) => (
               <div
                 key={player.id}
-                className={`relative ${player.id === currentPlayerId ? 'ring-2 ring-yellow-400 rounded-full' : ''}`}
-                title={`${player.name} - Room ${Math.min(player.currentRoomIndex + 1, 5)}`}
+                className={`relative ${player.id === currentPlayerId ? 'ring-2 ring-yellow-400 rounded-full' : ''} ${!player.isAlive ? 'opacity-40' : ''}`}
+                title={`${player.name} - Room ${Math.min(player.currentRoomIndex + 1, 5)}${!player.isAlive ? ' (Ejected)' : ''}`}
               >
                 <AmongUsCharacter color={player.color} size={28} isAlive={player.isAlive} />
               </div>
@@ -146,6 +169,15 @@ export const MultiplayerHUD: React.FC<MultiplayerHUDProps> = ({
           )}
         </button>
       </div>
+
+      {/* Race warning banner */}
+      {playersInSameRoom.length > 0 && (
+        <div className="mb-4 p-3 bg-gradient-to-r from-red-600/80 to-orange-600/80 rounded-xl text-center animate-pulse">
+          <p className="text-white font-bold">
+            🏁 RACE MODE! First to complete this room wins - others get ejected! 🏁
+          </p>
+        </div>
+      )}
 
       {/* Chat Panel */}
       {showChat && (

@@ -37,6 +37,21 @@ function shuffleArray(array) {
 // Room order for each player (randomized)
 const roomIds = ['seven-wonders', 'world-cup', 'space-travel', 'maths-logic', 'science-physics'];
 
+// Get the actual room index from player's randomized order
+function getActualRoomIndex(player) {
+  return player.roomOrder[player.currentRoomIndex] ?? player.currentRoomIndex;
+}
+
+// Find other players in the same actual room
+function getPlayersInSameRoom(session, player) {
+  const playerActualRoom = getActualRoomIndex(player);
+  return session.players.filter(p => 
+    p.id !== player.id && 
+    p.isAlive && 
+    getActualRoomIndex(p) === playerActualRoom
+  );
+}
+
 app.prepare().then(() => {
   const httpServer = createServer((req, res) => {
     const parsedUrl = parse(req.url, true);
@@ -74,6 +89,7 @@ app.prepare().then(() => {
           isAlive: true,
           completedItems: [],
           isReady: true,
+          hasCompletedCurrentRoom: false,
         }],
         status: 'waiting', // waiting, playing, finished
         createdAt: Date.now(),
@@ -134,6 +150,7 @@ app.prepare().then(() => {
         isAlive: true,
         completedItems: [],
         isReady: false,
+        hasCompletedCurrentRoom: false,
       };
 
       session.players.push(newPlayer);
@@ -244,6 +261,8 @@ app.prepare().then(() => {
           io.to(gameCode).emit('player-ejected', {
             playerId: player.id,
             playerName: player.name,
+            reason: 'wrong_answers',
+            message: `${player.name} was ejected! Too many wrong answers.`,
           });
         }
 
@@ -251,28 +270,76 @@ app.prepare().then(() => {
       }
     });
 
-    // Player moved to next room
+    // Player completed a room - COMPETITIVE MECHANIC
     socket.on('room-completed', ({ gameCode, nextRoomIndex }) => {
       const session = gameSessions.get(gameCode);
       if (!session) return;
 
       const player = session.players.find(p => p.socketId === socket.id);
-      if (player) {
-        player.currentRoomIndex = nextRoomIndex;
-        player.completedItems = [];
-        player.position = { x: 15, y: 70 };
+      if (!player || !player.isAlive) return;
 
-        // Check if player finished all rooms
-        if (nextRoomIndex >= 5) {
-          io.to(gameCode).emit('player-finished', {
-            playerId: player.id,
-            playerName: player.name,
-            score: player.score,
+      // Get other players in the same actual room
+      const playersInSameRoom = getPlayersInSameRoom(session, player);
+
+      // If there are other players in the same room, they get ejected!
+      if (playersInSameRoom.length > 0) {
+        console.log(`${player.name} completed room first! Ejecting ${playersInSameRoom.length} other player(s)`);
+        
+        playersInSameRoom.forEach(otherPlayer => {
+          otherPlayer.isAlive = false;
+          
+          // Notify the ejected player specifically
+          io.to(otherPlayer.socketId).emit('room-competition-lost', {
+            winnerId: player.id,
+            winnerName: player.name,
+            message: `${player.name} completed the room first! You've been ejected!`,
+          });
+
+          // Notify everyone about the ejection
+          io.to(gameCode).emit('player-ejected', {
+            playerId: otherPlayer.id,
+            playerName: otherPlayer.name,
+            reason: 'room_competition',
+            winnerId: player.id,
+            winnerName: player.name,
+            message: `${otherPlayer.name} was ejected! ${player.name} completed the room first!`,
+          });
+        });
+      }
+
+      // Update the winning player
+      player.currentRoomIndex = nextRoomIndex;
+      player.completedItems = [];
+      player.position = { x: 15, y: 70 };
+      player.hasCompletedCurrentRoom = false;
+
+      // Check if player finished all rooms
+      if (nextRoomIndex >= 5) {
+        io.to(gameCode).emit('player-finished', {
+          playerId: player.id,
+          playerName: player.name,
+          score: player.score,
+        });
+
+        // Check if game is over (all players either finished or ejected)
+        const activePlayers = session.players.filter(p => p.isAlive);
+        if (activePlayers.every(p => p.currentRoomIndex >= 5)) {
+          session.status = 'finished';
+          io.to(gameCode).emit('game-finished', {
+            session,
+            winners: activePlayers.map(p => ({ id: p.id, name: p.name, score: p.score })),
           });
         }
-
-        io.to(gameCode).emit('session-updated', { session });
       }
+
+      // Notify the winner
+      socket.emit('room-completion-confirmed', {
+        nextRoomIndex,
+        ejectedCount: playersInSameRoom.length,
+        ejectedPlayers: playersInSameRoom.map(p => ({ id: p.id, name: p.name })),
+      });
+
+      io.to(gameCode).emit('session-updated', { session });
     });
 
     // Get current session state

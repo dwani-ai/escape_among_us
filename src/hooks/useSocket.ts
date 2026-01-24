@@ -4,6 +4,21 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { GameSession, MultiplayerPlayer, ChatMessage } from '@/lib/multiplayerTypes';
 
+interface RoomCompetitionLostData {
+  winnerId: string;
+  winnerName: string;
+  message: string;
+}
+
+interface PlayerEjectedData {
+  playerId: string;
+  playerName: string;
+  reason: 'wrong_answers' | 'room_competition';
+  winnerId?: string;
+  winnerName?: string;
+  message: string;
+}
+
 interface UseSocketReturn {
   socket: Socket | null;
   isConnected: boolean;
@@ -11,6 +26,8 @@ interface UseSocketReturn {
   playerId: string | null;
   error: string | null;
   chatMessages: ChatMessage[];
+  competitionLost: RoomCompetitionLostData | null;
+  lastEjection: PlayerEjectedData | null;
   
   // Actions
   createGame: (playerName: string, playerColor: string) => void;
@@ -23,6 +40,8 @@ interface UseSocketReturn {
   sendRoomCompleted: (nextRoomIndex: number) => void;
   sendChatMessage: (message: string) => void;
   leaveGame: () => void;
+  clearCompetitionLost: () => void;
+  clearEjection: () => void;
 }
 
 export function useSocket(): UseSocketReturn {
@@ -32,6 +51,8 @@ export function useSocket(): UseSocketReturn {
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [competitionLost, setCompetitionLost] = useState<RoomCompetitionLostData | null>(null);
+  const [lastEjection, setLastEjection] = useState<PlayerEjectedData | null>(null);
   const gameCodeRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -94,12 +115,24 @@ export function useSocket(): UseSocketReturn {
       setGameSession(session);
     });
 
-    socket.on('player-ejected', ({ playerId: ejectedId, playerName }) => {
-      console.log(`${playerName} was ejected!`);
+    // Competition events
+    socket.on('room-competition-lost', (data: RoomCompetitionLostData) => {
+      console.log('Competition lost:', data);
+      setCompetitionLost(data);
+    });
+
+    socket.on('player-ejected', (data: PlayerEjectedData) => {
+      console.log('Player ejected:', data);
+      setLastEjection(data);
     });
 
     socket.on('player-finished', ({ playerId: finishedId, playerName, score }) => {
       console.log(`${playerName} finished with score ${score}!`);
+    });
+
+    socket.on('game-finished', ({ session, winners }) => {
+      console.log('Game finished! Winners:', winners);
+      setGameSession(session);
     });
 
     socket.on('chat-message', (message: ChatMessage) => {
@@ -177,6 +210,16 @@ export function useSocket(): UseSocketReturn {
     gameCodeRef.current = null;
     setChatMessages([]);
     setError(null);
+    setCompetitionLost(null);
+    setLastEjection(null);
+  }, []);
+
+  const clearCompetitionLost = useCallback(() => {
+    setCompetitionLost(null);
+  }, []);
+
+  const clearEjection = useCallback(() => {
+    setLastEjection(null);
   }, []);
 
   return {
@@ -186,6 +229,8 @@ export function useSocket(): UseSocketReturn {
     playerId,
     error,
     chatMessages,
+    competitionLost,
+    lastEjection,
     createGame,
     joinGame,
     toggleReady,
@@ -196,5 +241,7 @@ export function useSocket(): UseSocketReturn {
     sendRoomCompleted,
     sendChatMessage,
     leaveGame,
+    clearCompetitionLost,
+    clearEjection,
   };
 }

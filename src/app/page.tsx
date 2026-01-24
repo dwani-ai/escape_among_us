@@ -26,6 +26,16 @@ import Confetti from '@/components/Confetti';
 import ComboDisplay from '@/components/ComboDisplay';
 import QuestionTimer from '@/components/QuestionTimer';
 import PointsPopup from '@/components/PointsPopup';
+import { GameStartSettings } from '@/components/Lobby';
+import { 
+  Difficulty, 
+  difficultyPresets, 
+  practiceSettings,
+  getEncouragingMessage,
+  isSessionExpired,
+  loadParentalSettings,
+  saveProgress,
+} from '@/lib/gameSettings';
 
 export default function Home() {
   const { t, getRoom: getTranslatedRoom } = useLanguage();
@@ -68,7 +78,29 @@ export default function Home() {
   const [showPoints, setShowPoints] = useState(false);
   const [bonusText, setBonusText] = useState('');
   const [questionStartTime, setQuestionStartTime] = useState<number | null>(null);
-  const QUESTION_TIME_LIMIT = 20; // seconds per question
+  
+  // Game settings (difficulty & practice mode)
+  const [gameSettings, setGameSettings] = useState<GameStartSettings>({ 
+    difficulty: 'medium', 
+    practiceMode: false 
+  });
+  const [encouragingMessage, setEncouragingMessage] = useState('');
+  const [showSessionWarning, setShowSessionWarning] = useState(false);
+  const [questionsAnswered, setQuestionsAnswered] = useState(0);
+  const [correctAnswers, setCorrectAnswers] = useState(0);
+  
+  // Get current difficulty settings (with practice mode overrides)
+  const currentSettings = useMemo(() => {
+    const base = difficultyPresets[gameSettings.difficulty];
+    if (gameSettings.practiceMode) {
+      return { ...base, ...practiceSettings };
+    }
+    return base;
+  }, [gameSettings]);
+  
+  // Dynamic values based on settings
+  const QUESTION_TIME_LIMIT = currentSettings.timerSeconds;
+  const maxWrongAnswers = currentSettings.maxLives;
 
   const keysPressed = useRef({ up: false, down: false, left: false, right: false });
   const mobileInput = useRef({ up: false, down: false, left: false, right: false });
@@ -142,7 +174,6 @@ export default function Home() {
   const roomOrder = currentPlayer?.roomOrder ?? [0, 1, 2, 3, 4];
   const actualRoomIndex = roomOrder[currentRoomIndex] ?? currentRoomIndex;
   const currentRoom = rooms[actualRoomIndex];
-  const maxWrongAnswers = 3;
 
   // Get translated room content
   const translatedRoom = useMemo(() => {
@@ -375,27 +406,38 @@ export default function Home() {
 
     const isCorrect = answerIndex === activeQuestion.correctAnswer;
     
-    // Calculate time taken and speed bonus
+    // Track stats
+    setQuestionsAnswered(prev => prev + 1);
+    if (isCorrect) setCorrectAnswers(prev => prev + 1);
+    
+    // Calculate time taken and speed bonus (only if timer is enabled)
     const timeTaken = questionStartTime ? (Date.now() - questionStartTime) / 1000 : QUESTION_TIME_LIMIT;
-    const timeRemaining = Math.max(0, QUESTION_TIME_LIMIT - timeTaken);
-    const speedBonus = Math.floor(timeRemaining * 5); // 5 points per second remaining
+    const timeRemaining = QUESTION_TIME_LIMIT > 0 ? Math.max(0, QUESTION_TIME_LIMIT - timeTaken) : 0;
+    const speedBonus = QUESTION_TIME_LIMIT > 0 ? Math.floor(timeRemaining * 5) : 0;
     
     // Show feedback immediately
     setSelectedAnswer(answerIndex);
     setIsAnswerCorrect(isCorrect);
     setShowQuizResult(true);
     
+    // Set encouraging message if enabled
+    if (currentSettings.encouragingMessages) {
+      setEncouragingMessage(getEncouragingMessage(isCorrect ? 'correct' : 'wrong'));
+    }
+    
     if (isCorrect) {
-      // Update combo
-      const newCombo = combo + 1;
-      setCombo(newCombo);
+      // Update combo (only if enabled)
+      const newCombo = currentSettings.comboEnabled ? combo + 1 : 1;
+      if (currentSettings.comboEnabled) setCombo(newCombo);
       
       // Calculate multiplier based on combo
-      const multiplier = newCombo >= 5 ? 3 : newCombo >= 3 ? 2 : newCombo >= 2 ? 1.5 : 1;
+      const multiplier = currentSettings.comboEnabled 
+        ? (newCombo >= 5 ? 3 : newCombo >= 3 ? 2 : newCombo >= 2 ? 1.5 : 1)
+        : 1;
       
       // Calculate points: base + no-hint bonus + speed bonus, then multiply
-      const basePoints = 100;
-      const hintBonus = showingHint ? 0 : 50;
+      const basePoints = currentSettings.basePoints;
+      const hintBonus = showingHint ? 0 : (currentSettings.hintPenalty > 0 ? 50 : 0);
       const rawPoints = basePoints + hintBonus + speedBonus;
       const totalPoints = Math.floor(rawPoints * multiplier);
       
@@ -408,20 +450,21 @@ export default function Home() {
       setShowConfetti(true);
       setPointsEarned(totalPoints);
       setBonusText(
-        multiplier > 1 
-          ? `${multiplier}x Combo! +${speedBonus} Speed Bonus!` 
+        currentSettings.comboEnabled && multiplier > 1 
+          ? `${multiplier}x Combo! ${speedBonus > 0 ? `+${speedBonus} Speed Bonus!` : ''}`
           : speedBonus > 30 
             ? `+${speedBonus} Speed Bonus!` 
             : ''
       );
       setShowPoints(true);
-      setShowCombo(newCombo >= 2);
+      setShowCombo(currentSettings.comboEnabled && newCombo >= 2);
       
       // Reset visual effects
       setTimeout(() => {
         setShowConfetti(false);
         setShowPoints(false);
         setShowCombo(false);
+        setEncouragingMessage('');
       }, 2000);
       
       // Close quiz after showing result
@@ -435,28 +478,40 @@ export default function Home() {
       }, 1500);
     } else {
       // Reset combo on wrong answer
-      setCombo(0);
+      if (currentSettings.comboEnabled) setCombo(0);
       
-      const newWrong = wrongAnswers + 1;
-      setWrongAnswers(newWrong);
-      sendWrongAnswer(newWrong);
-
-      if (newWrong >= maxWrongAnswers) {
-        // Show ejection after feedback
+      // In practice mode, don't lose lives
+      if (gameSettings.practiceMode) {
+        // Show correct answer for learning
         setTimeout(() => {
-          setActiveQuestion(null);
-          setActiveItem(null);
           setSelectedAnswer(null);
           setShowQuizResult(false);
-          setQuestionStartTime(null);
-          setIsEjecting(true);
-        }, 2000);
+          setEncouragingMessage('');
+        }, 2500); // Longer delay to read the correct answer
       } else {
-        // Reset feedback after showing wrong answer (allow retry)
-        setTimeout(() => {
-          setSelectedAnswer(null);
-          setShowQuizResult(false);
-        }, 1500);
+        const newWrong = wrongAnswers + 1;
+        setWrongAnswers(newWrong);
+        sendWrongAnswer(newWrong);
+
+        if (newWrong >= maxWrongAnswers) {
+          // Show ejection after feedback
+          setTimeout(() => {
+            setActiveQuestion(null);
+            setActiveItem(null);
+            setSelectedAnswer(null);
+            setShowQuizResult(false);
+            setQuestionStartTime(null);
+            setEncouragingMessage('');
+            setIsEjecting(true);
+          }, 2000);
+        } else {
+          // Reset feedback after showing wrong answer (allow retry)
+          setTimeout(() => {
+            setSelectedAnswer(null);
+            setShowQuizResult(false);
+            setEncouragingMessage('');
+          }, 1500);
+        }
       }
     }
   };
@@ -464,33 +519,50 @@ export default function Home() {
   // Handle time running out
   const handleTimeUp = useCallback(() => {
     if (!activeQuestion || !activeItem || showQuizResult) return;
+    if (QUESTION_TIME_LIMIT === 0) return; // No timer, shouldn't fire
     
     // Treat as wrong answer
     setSelectedAnswer(-1); // No selection
     setIsAnswerCorrect(false);
     setShowQuizResult(true);
-    setCombo(0); // Reset combo
+    if (currentSettings.comboEnabled) setCombo(0); // Reset combo
     
-    const newWrong = wrongAnswers + 1;
-    setWrongAnswers(newWrong);
-    sendWrongAnswer(newWrong);
-
-    if (newWrong >= maxWrongAnswers) {
-      setTimeout(() => {
-        setActiveQuestion(null);
-        setActiveItem(null);
-        setSelectedAnswer(null);
-        setShowQuizResult(false);
-        setQuestionStartTime(null);
-        setIsEjecting(true);
-      }, 2000);
-    } else {
-      setTimeout(() => {
-        setSelectedAnswer(null);
-        setShowQuizResult(false);
-      }, 1500);
+    // Set encouraging message
+    if (currentSettings.encouragingMessages) {
+      setEncouragingMessage("Time's up! Don't worry, you'll get the next one! ⏰");
     }
-  }, [activeQuestion, activeItem, showQuizResult, wrongAnswers, maxWrongAnswers, sendWrongAnswer]);
+    
+    // In practice mode, don't lose lives
+    if (gameSettings.practiceMode) {
+      setTimeout(() => {
+        setSelectedAnswer(null);
+        setShowQuizResult(false);
+        setEncouragingMessage('');
+      }, 2500);
+    } else {
+      const newWrong = wrongAnswers + 1;
+      setWrongAnswers(newWrong);
+      sendWrongAnswer(newWrong);
+
+      if (newWrong >= maxWrongAnswers) {
+        setTimeout(() => {
+          setActiveQuestion(null);
+          setActiveItem(null);
+          setSelectedAnswer(null);
+          setShowQuizResult(false);
+          setQuestionStartTime(null);
+          setEncouragingMessage('');
+          setIsEjecting(true);
+        }, 2000);
+      } else {
+        setTimeout(() => {
+          setSelectedAnswer(null);
+          setShowQuizResult(false);
+          setEncouragingMessage('');
+        }, 1500);
+      }
+    }
+  }, [activeQuestion, activeItem, showQuizResult, wrongAnswers, maxWrongAnswers, sendWrongAnswer, QUESTION_TIME_LIMIT, currentSettings, gameSettings.practiceMode]);
 
   const handleEjectionComplete = () => {
     setIsEjecting(false);
@@ -550,9 +622,15 @@ export default function Home() {
         gameSession={gameSession}
         playerId={playerId}
         error={error}
-        onCreateGame={(name, color) => createGame(name, color)}
+        onCreateGame={(name, color, settings) => {
+          setGameSettings(settings);
+          createGame(name, color);
+        }}
         onJoinGame={(code, name, color) => joinGame(code, name, color)}
-        onStartSinglePlayer={(name, color) => startSinglePlayer(name, color)}
+        onStartSinglePlayer={(name, color, settings) => {
+          setGameSettings(settings);
+          startSinglePlayer(name, color);
+        }}
         onToggleReady={toggleReady}
         onStartGame={startGame}
         onLeaveGame={leaveGame}
@@ -989,22 +1067,31 @@ export default function Home() {
                 <div className="flex-1 min-w-0">
                   <h3 className="text-base md:text-lg font-bold text-white truncate">{displayItemName}</h3>
                 </div>
-                {/* Lives indicator */}
-                <div className="flex gap-0.5">
-                  {[...Array(maxWrongAnswers)].map((_, i) => (
-                    <span key={i} className={`text-base md:text-xl transition-all duration-300 ${
-                      i < maxWrongAnswers - wrongAnswers 
-                        ? '' 
-                        : 'grayscale opacity-40'
-                    } ${showQuizResult && !isAnswerCorrect && i === maxWrongAnswers - wrongAnswers ? 'animate-pulse scale-125' : ''}`}>
-                      {i < maxWrongAnswers - wrongAnswers ? '❤️' : '🖤'}
-                    </span>
-                  ))}
-                </div>
+                {/* Lives indicator - hide in practice mode or show all hearts */}
+                {gameSettings.practiceMode ? (
+                  <div className="px-2 py-1 bg-cyan-500/20 rounded-full">
+                    <span className="text-xs text-cyan-400 font-medium">∞ Lives</span>
+                  </div>
+                ) : (
+                  <div className="flex gap-0.5">
+                    {[...Array(Math.min(maxWrongAnswers, 5))].map((_, i) => (
+                      <span key={i} className={`text-base md:text-xl transition-all duration-300 ${
+                        i < maxWrongAnswers - wrongAnswers 
+                          ? '' 
+                          : 'grayscale opacity-40'
+                      } ${showQuizResult && !isAnswerCorrect && i === maxWrongAnswers - wrongAnswers ? 'animate-pulse scale-125' : ''}`}>
+                        {i < maxWrongAnswers - wrongAnswers ? '❤️' : '🖤'}
+                      </span>
+                    ))}
+                    {maxWrongAnswers > 5 && (
+                      <span className="text-xs text-slate-400 ml-1">+{maxWrongAnswers - 5}</span>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {/* Timer */}
-              {!showQuizResult && (
+              {/* Timer - only shown when timer is enabled */}
+              {QUESTION_TIME_LIMIT > 0 && !showQuizResult && (
                 <div className="mb-3">
                   <QuestionTimer
                     duration={QUESTION_TIME_LIMIT}
@@ -1015,8 +1102,8 @@ export default function Home() {
                 </div>
               )}
 
-              {/* Combo indicator */}
-              {combo >= 2 && !showQuizResult && (
+              {/* Combo indicator - only shown when combo is enabled */}
+              {currentSettings.comboEnabled && combo >= 2 && !showQuizResult && (
                 <div className="mb-3 text-center">
                   <span className="inline-flex items-center gap-1 px-3 py-1 bg-gradient-to-r from-orange-500/20 to-red-500/20 border border-orange-500/50 rounded-full text-orange-400 text-sm font-bold">
                     🔥 {combo}x Streak! (x{combo >= 5 ? '3' : combo >= 3 ? '2' : '1.5'} Multiplier)
@@ -1033,6 +1120,15 @@ export default function Home() {
                 </div>
               )}
 
+              {/* Practice Mode Banner */}
+              {gameSettings.practiceMode && !showQuizResult && (
+                <div className="mb-3 p-2 bg-cyan-500/20 border border-cyan-500/50 rounded-lg">
+                  <p className="text-cyan-400 text-xs md:text-sm text-center font-medium">
+                    📚 Practice Mode - No lives lost, learn at your pace!
+                  </p>
+                </div>
+              )}
+
               {/* Result feedback banner */}
               {showQuizResult && (
                 <div className={`mb-3 p-2 md:p-3 rounded-xl text-center font-bold text-base md:text-lg ${
@@ -1044,14 +1140,29 @@ export default function Home() {
                     <div className="flex flex-col items-center justify-center gap-1">
                       <div className="flex items-center gap-2">
                         <span className="text-xl md:text-2xl">✅</span>
-                        <span>{t.correct} +{pointsEarned} pts!</span>
+                        <span>{encouragingMessage || t.correct} +{pointsEarned} pts!</span>
                       </div>
                       {bonusText && <span className="text-xs text-yellow-400">{bonusText}</span>}
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="text-xl md:text-2xl">❌</span>
-                      <span>{selectedAnswer === -1 ? "Time's up!" : wrongAnswers >= maxWrongAnswers ? t.ejected : `${maxWrongAnswers - wrongAnswers} ${t.livesLeft}`}</span>
+                    <div className="flex flex-col items-center justify-center gap-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl md:text-2xl">{gameSettings.practiceMode ? '📚' : '❌'}</span>
+                        <span>
+                          {selectedAnswer === -1 
+                            ? "Time's up!" 
+                            : gameSettings.practiceMode 
+                              ? (encouragingMessage || "That's okay! Check the correct answer above!")
+                              : wrongAnswers >= maxWrongAnswers 
+                                ? t.ejected 
+                                : `${maxWrongAnswers - wrongAnswers} ${t.livesLeft}`}
+                        </span>
+                      </div>
+                      {currentSettings.showCorrectAnswer && !isAnswerCorrect && (
+                        <span className="text-xs text-slate-300 mt-1">
+                          The correct answer is highlighted in green ↑
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1113,7 +1224,7 @@ export default function Home() {
                   >
                     <span className="text-lg md:text-xl">💡</span>
                     <span className="text-sm font-medium">
-                      {showingHint ? t.hideHint : t.needHint} (-50 pts)
+                      {showingHint ? t.hideHint : t.needHint} {currentSettings.hintPenalty > 0 ? `(-${currentSettings.hintPenalty} pts)` : '(Free!)'}
                     </span>
                   </button>
 

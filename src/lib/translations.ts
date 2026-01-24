@@ -101,6 +101,12 @@ export interface UITranslation {
   
   // Language
   language: string;
+  
+  // Difficulty
+  selectDifficulty: string;
+  practiceMode: string;
+  practiceModeDesc: string;
+  startPractice: string;
 }
 
 export const translations: Record<Language, { ui: UITranslation; rooms: Record<string, RoomTranslation> }> = {
@@ -192,6 +198,12 @@ export const translations: Record<Language, { ui: UITranslation; rooms: Record<s
       
       // Language
       language: 'Language',
+      
+      // Difficulty
+      selectDifficulty: 'Select Difficulty',
+      practiceMode: 'Practice Mode',
+      practiceModeDesc: 'Learn without losing lives',
+      startPractice: 'Start Practice',
     },
     rooms: {
       'seven-wonders': {
@@ -469,6 +481,12 @@ export const translations: Record<Language, { ui: UITranslation; rooms: Record<s
       
       // Language
       language: 'Sprache',
+      
+      // Difficulty
+      selectDifficulty: 'Schwierigkeit wählen',
+      practiceMode: 'Übungsmodus',
+      practiceModeDesc: 'Lernen ohne Leben zu verlieren',
+      startPractice: 'Übung starten',
     },
     rooms: {
       'seven-wonders': {

@@ -1,21 +1,34 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PlayerColor } from '@/lib/types';
 import { GameSession } from '@/lib/multiplayerTypes';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { 
+  Difficulty, 
+  loadParentalSettings, 
+  ParentalSettings,
+  startSession 
+} from '@/lib/gameSettings';
 import AmongUsCharacter from './AmongUsCharacter';
 import LanguageSelector from './LanguageSelector';
 import Leaderboard from './Leaderboard';
+import DifficultySelector from './DifficultySelector';
+import ParentalControls from './ParentalControls';
+
+export interface GameStartSettings {
+  difficulty: Difficulty;
+  practiceMode: boolean;
+}
 
 interface LobbyProps {
   isConnected: boolean;
   gameSession: GameSession | null;
   playerId: string | null;
   error: string | null;
-  onCreateGame: (name: string, color: PlayerColor) => void;
+  onCreateGame: (name: string, color: PlayerColor, settings: GameStartSettings) => void;
   onJoinGame: (code: string, name: string, color: PlayerColor) => void;
-  onStartSinglePlayer: (name: string, color: PlayerColor) => void;
+  onStartSinglePlayer: (name: string, color: PlayerColor, settings: GameStartSettings) => void;
   onToggleReady: () => void;
   onStartGame: () => void;
   onLeaveGame: () => void;
@@ -43,6 +56,34 @@ export const Lobby: React.FC<LobbyProps> = ({
   const [selectedColor, setSelectedColor] = useState<PlayerColor>('red');
   const [gameCode, setGameCode] = useState('');
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [showParentalControls, setShowParentalControls] = useState(false);
+  
+  // Game settings
+  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
+  const [practiceMode, setPracticeMode] = useState(false);
+  const [parentalSettings, setParentalSettings] = useState<ParentalSettings | null>(null);
+
+  // Load parental settings on mount
+  useEffect(() => {
+    setParentalSettings(loadParentalSettings());
+  }, [showParentalControls]);
+
+  // Apply parental restrictions
+  useEffect(() => {
+    if (parentalSettings) {
+      // Force practice mode if set
+      if (parentalSettings.practiceOnly) {
+        setPracticeMode(true);
+      }
+      // Restrict max difficulty
+      const difficultyOrder: Difficulty[] = ['easy', 'medium', 'hard'];
+      const maxIndex = difficultyOrder.indexOf(parentalSettings.maxDifficulty);
+      const currentIndex = difficultyOrder.indexOf(difficulty);
+      if (currentIndex > maxIndex) {
+        setDifficulty(parentalSettings.maxDifficulty);
+      }
+    }
+  }, [parentalSettings, difficulty]);
 
   const isHost = gameSession?.hostId === playerId;
   const currentPlayer = gameSession?.players.find(p => p.id === playerId);
@@ -54,19 +95,22 @@ export const Lobby: React.FC<LobbyProps> = ({
 
   const handleCreate = () => {
     if (playerName.trim()) {
-      onCreateGame(playerName.trim(), selectedColor);
+      startSession();
+      onCreateGame(playerName.trim(), selectedColor, { difficulty, practiceMode });
     }
   };
 
   const handleJoin = () => {
     if (playerName.trim() && gameCode.trim()) {
+      startSession();
       onJoinGame(gameCode.trim(), playerName.trim(), selectedColor);
     }
   };
 
   const handleSinglePlayer = () => {
     if (playerName.trim()) {
-      onStartSinglePlayer(playerName.trim(), selectedColor);
+      startSession();
+      onStartSinglePlayer(playerName.trim(), selectedColor, { difficulty, practiceMode });
     }
   };
 
@@ -275,14 +319,23 @@ export const Lobby: React.FC<LobbyProps> = ({
               {isConnected ? t.online : t.connecting}
             </div>
 
-            {/* Leaderboard button */}
-            <button
-              onClick={() => setShowLeaderboard(true)}
-              className="mt-6 w-full py-3 rounded-xl font-bold text-base bg-slate-800/80 hover:bg-slate-700/80 text-yellow-400 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
-            >
-              <span className="mr-2">🏆</span>
-              Leaderboard
-            </button>
+            {/* Bottom buttons */}
+            <div className="mt-6 flex gap-3">
+              <button
+                onClick={() => setShowLeaderboard(true)}
+                className="flex-1 py-3 rounded-xl font-bold text-base bg-slate-800/80 hover:bg-slate-700/80 text-yellow-400 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
+              >
+                <span className="mr-2">🏆</span>
+                Leaderboard
+              </button>
+              <button
+                onClick={() => setShowParentalControls(true)}
+                className="py-3 px-4 rounded-xl font-bold text-base bg-slate-800/80 hover:bg-slate-700/80 text-slate-400 hover:text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
+                title="Parental Controls"
+              >
+                👨‍👩‍👧
+              </button>
+            </div>
 
             {/* Game features */}
             <div className="mt-6 grid grid-cols-3 gap-2 text-center">
@@ -305,6 +358,11 @@ export const Lobby: React.FC<LobbyProps> = ({
         {/* Leaderboard Modal */}
         {showLeaderboard && (
           <Leaderboard onClose={() => setShowLeaderboard(false)} />
+        )}
+
+        {/* Parental Controls Modal */}
+        {showParentalControls && (
+          <ParentalControls onClose={() => setShowParentalControls(false)} />
         )}
 
         {/* Single Player Setup */}
@@ -360,6 +418,20 @@ export const Lobby: React.FC<LobbyProps> = ({
                 </div>
               </div>
 
+              {/* Difficulty & Practice Mode */}
+              <div className="pt-2 border-t border-slate-700">
+                <DifficultySelector
+                  selected={difficulty}
+                  onSelect={setDifficulty}
+                  practiceMode={practiceMode}
+                  onPracticeModeChange={(enabled) => {
+                    if (parentalSettings?.practiceOnly) return; // Can't disable if forced
+                    setPracticeMode(enabled);
+                  }}
+                  maxDifficulty={parentalSettings?.maxDifficulty || 'hard'}
+                />
+              </div>
+
               <button
                 onClick={handleSinglePlayer}
                 disabled={!playerName.trim()}
@@ -369,7 +441,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                     : 'bg-slate-600 text-slate-400 cursor-not-allowed'
                 }`}
               >
-                🚀 {t.startGame}
+                {practiceMode ? '📚' : '🚀'} {practiceMode ? t.startPractice || 'Start Practice' : t.startGame}
               </button>
             </div>
           </div>

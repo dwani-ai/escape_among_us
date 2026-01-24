@@ -60,40 +60,40 @@ export const Lobby: React.FC<LobbyProps> = ({
   // If in a game session, show lobby view
   if (gameSession) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
-        <div className="bg-slate-800/90 backdrop-blur-lg rounded-3xl p-8 max-w-2xl w-full shadow-2xl border border-slate-700">
-          {/* Game Code Display */}
-          <div className="text-center mb-8">
-            <p className="text-slate-400 text-sm mb-2">GAME CODE</p>
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-3 md:p-4">
+        <div className="bg-slate-800/90 backdrop-blur-lg rounded-2xl md:rounded-3xl p-4 md:p-8 max-w-2xl w-full shadow-2xl border border-slate-700">
+          {/* Game Code Display - Larger and more prominent on mobile */}
+          <div className="text-center mb-6 md:mb-8">
+            <p className="text-slate-400 text-xs md:text-sm mb-2">GAME CODE</p>
             <div className="flex items-center justify-center gap-2">
-              <h1 className="text-5xl font-black text-yellow-400 tracking-[0.3em]">
+              <h1 className="text-3xl md:text-5xl font-black text-yellow-400 tracking-[0.2em] md:tracking-[0.3em]">
                 {gameSession.code}
               </h1>
               <button
                 onClick={() => navigator.clipboard.writeText(gameSession.code)}
-                className="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors"
+                className="p-2 md:p-2 bg-slate-700 hover:bg-slate-600 active:bg-slate-500 rounded-lg transition-colors text-lg md:text-base"
                 title="Copy code"
               >
                 📋
               </button>
             </div>
-            <p className="text-slate-500 text-sm mt-2">
-              Share this code with friends to join!
+            <p className="text-slate-500 text-xs md:text-sm mt-2">
+              Share this code with friends!
             </p>
           </div>
 
           {/* Players Grid */}
-          <div className="mb-8">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-white font-bold">
+          <div className="mb-6 md:mb-8">
+            <div className="flex items-center justify-between mb-3 md:mb-4">
+              <h2 className="text-white font-bold text-sm md:text-base">
                 Players ({gameSession.players.length}/{gameSession.maxPlayers})
               </h2>
               <span className="text-xs text-slate-500">
-                Min: {gameSession.minPlayers} | Max: {gameSession.maxPlayers}
+                Min: {gameSession.minPlayers}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
               {/* Existing players */}
               {gameSession.players.map((player) => (
                 <div

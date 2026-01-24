@@ -109,6 +109,17 @@ function shuffleArray(array) {
   return shuffled;
 }
 
+// Total available rooms (20 rooms now)
+const TOTAL_ROOMS = 20;
+const ROOMS_PER_GAME = 5;
+
+// Get random room indices for a game (5 random rooms from 20)
+function getRandomRoomIndices() {
+  const allIndices = Array.from({ length: TOTAL_ROOMS }, (_, i) => i);
+  const shuffled = shuffleArray(allIndices);
+  return shuffled.slice(0, ROOMS_PER_GAME);
+}
+
 // Get random face-off questions for a theme
 function getRandomFaceOffQuestions(theme) {
   const questions = faceOffQuestions[theme] || faceOffQuestions['science-physics'];
@@ -164,7 +175,7 @@ app.prepare().then(() => {
           color: playerColor,
           position: { x: 15, y: 70 },
           currentRoomIndex: 0,
-          roomOrder: shuffleArray([0, 1, 2, 3, 4]), // Random room order
+          roomOrder: getRandomRoomIndices(), // 5 random rooms from 20 total
           score: 0,
           wrongAnswers: 0,
           isAlive: true,
@@ -207,7 +218,7 @@ app.prepare().then(() => {
           color: playerColor,
           position: { x: 15, y: 70 },
           currentRoomIndex: 0,
-          roomOrder: shuffleArray([0, 1, 2, 3, 4]),
+          roomOrder: getRandomRoomIndices(), // 5 random rooms from 20 total
           score: 0,
           wrongAnswers: 0,
           isAlive: true,
@@ -273,7 +284,7 @@ app.prepare().then(() => {
         color: playerColor,
         position: { x: 15 + session.players.length * 10, y: 70 },
         currentRoomIndex: 0,
-        roomOrder: shuffleArray([0, 1, 2, 3, 4]), // Each player gets random room order
+        roomOrder: getRandomRoomIndices(), // 5 random rooms from 20 total
         score: 0,
         wrongAnswers: 0,
         isAlive: true,

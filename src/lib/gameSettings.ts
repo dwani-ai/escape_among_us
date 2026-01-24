@@ -67,6 +67,30 @@ export const practiceSettings: Partial<DifficultySettings> = {
   encouragingMessages: true,
 };
 
+// Room categories for parental controls (all 20 rooms)
+export const roomCategories = [
+  { id: 'seven-wonders', name: 'Seven Wonders', emoji: '🏛️' },
+  { id: 'world-cup', name: 'World Cup Football', emoji: '⚽' },
+  { id: 'space-travel', name: 'Space Travel', emoji: '🌙' },
+  { id: 'maths-logic', name: 'Maths & Logic', emoji: '🧮' },
+  { id: 'science-physics', name: 'Science & Physics', emoji: '🔬' },
+  { id: 'space-exploration', name: 'Space Exploration', emoji: '🚀' },
+  { id: 'human-body', name: 'Human Body', emoji: '🫀' },
+  { id: 'music-instruments', name: 'Music Studio', emoji: '🎵' },
+  { id: 'sports-champions', name: 'Sports Hall of Fame', emoji: '🏆' },
+  { id: 'animal-kingdom', name: 'Animal Kingdom', emoji: '🦁' },
+  { id: 'ancient-egypt', name: 'Ancient Egypt', emoji: '🏺' },
+  { id: 'fairy-tales', name: 'Fairy Tales', emoji: '🏰' },
+  { id: 'food-nutrition', name: 'Chef\'s Kitchen', emoji: '🍳' },
+  { id: 'weather-climate', name: 'Weather Station', emoji: '🌤️' },
+  { id: 'inventions', name: 'Inventor\'s Workshop', emoji: '💡' },
+  { id: 'math-puzzles', name: 'Math Laboratory', emoji: '🔢' },
+  { id: 'art-gallery', name: 'Art Gallery', emoji: '🎨' },
+  { id: 'geography', name: 'World Explorer', emoji: '🗺️' },
+  { id: 'movies-cinema', name: 'Movie Theater', emoji: '🎬' },
+  { id: 'technology', name: 'Tech Lab', emoji: '📱' },
+];
+
 // Parental control settings
 export interface ParentalSettings {
   sessionTimeLimitMinutes: number; // 0 = no limit
@@ -77,19 +101,10 @@ export interface ParentalSettings {
 
 export const defaultParentalSettings: ParentalSettings = {
   sessionTimeLimitMinutes: 0,
-  enabledCategories: ['science-physics', 'history-ancient', 'science-nature', 'history-space', 'science-tech'],
+  enabledCategories: roomCategories.map(c => c.id), // All rooms enabled by default
   practiceOnly: false,
   maxDifficulty: 'hard',
 };
-
-// Room categories for parental controls
-export const roomCategories = [
-  { id: 'science-physics', name: 'Science Lab', emoji: '🔬' },
-  { id: 'history-ancient', name: 'Ancient History', emoji: '🏛️' },
-  { id: 'science-nature', name: 'Nature & Biology', emoji: '🌿' },
-  { id: 'history-space', name: 'Space Exploration', emoji: '🚀' },
-  { id: 'science-tech', name: 'Technology', emoji: '💻' },
-];
 
 // Progress tracking
 export interface PlayerProgress {

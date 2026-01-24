@@ -5,7 +5,22 @@ export type RoomTheme =
   | 'world-cup'
   | 'space-travel'
   | 'maths-logic'
-  | 'science-physics';
+  | 'science-physics'
+  | 'space-exploration'
+  | 'human-body'
+  | 'music-instruments'
+  | 'sports-champions'
+  | 'animal-kingdom'
+  | 'ancient-egypt'
+  | 'fairy-tales'
+  | 'food-nutrition'
+  | 'weather-climate'
+  | 'inventions'
+  | 'math-puzzles'
+  | 'art-gallery'
+  | 'geography'
+  | 'movies-cinema'
+  | 'technology';
 
 export interface Question {
   id: string;

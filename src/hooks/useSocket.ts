@@ -109,16 +109,23 @@ export function useSocket(): UseSocketReturn {
   const [faceOffCompleted, setFaceOffCompleted] = useState<FaceOffCompletedData | null>(null);
 
   useEffect(() => {
-    // Connect to socket server
-    const socket = io({
+    // Connect to socket server - uses current host automatically
+    // Works for both local development and cloud deployments
+    const socketUrl = typeof window !== 'undefined' ? window.location.origin : '';
+    
+    const socket = io(socketUrl, {
       path: '/socket.io',
       transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
+      timeout: 20000,
     });
 
     socketRef.current = socket;
 
     socket.on('connect', () => {
-      console.log('Socket connected:', socket.id);
+      console.log('Socket connected:', socket.id, 'to', socketUrl);
       setIsConnected(true);
       setError(null);
     });

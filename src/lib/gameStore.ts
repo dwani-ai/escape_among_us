@@ -33,6 +33,7 @@ const initialState: GameState = {
   isGameOver: false,
   isVictory: false,
   isEjecting: false,
+  isCelebrating: false,
   players: [
     createPlayer('1', 'Player 1', 'red', false),
     createPlayer('2', 'Crewmate', 'blue', true),
@@ -52,7 +53,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
 
   movePlayer: (playerId: string, dx: number, dy: number) => {
     const state = get();
-    if (state.gameMode !== 'exploration' || state.isGameOver || state.isEjecting) return;
+    if (state.gameMode !== 'exploration' || state.isGameOver || state.isEjecting || state.isCelebrating) return;
 
     set((state) => {
       const playerIndex = state.players.findIndex(p => p.id === playerId);
@@ -101,7 +102,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
 
   interactWithItem: (item: InteractiveItem) => {
     const state = get();
-    if (state.completedItems.has(item.id) || state.isEjecting) return;
+    if (state.completedItems.has(item.id) || state.isEjecting || state.isCelebrating) return;
 
     const currentRoom = rooms[state.currentRoomIndex];
     const question = currentRoom.questions.find(q => q.id === item.questionId);
@@ -117,7 +118,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
 
   answerQuestion: (answerIndex: number) => {
     const state = get();
-    if (!state.activeQuestion || !state.activeItem || state.isEjecting) return;
+    if (!state.activeQuestion || !state.activeItem || state.isEjecting || state.isCelebrating) return;
 
     const isCorrect = answerIndex === state.activeQuestion.correctAnswer;
     
@@ -142,8 +143,9 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
         newCompletedItems.has(item.id)
       );
 
-      // Check if this was the last room
+      // Check if this was the last room and all items completed
       if (allCompleted && state.currentRoomIndex >= rooms.length - 1) {
+        // VICTORY! Start celebration
         set({
           completedItems: newCompletedItems,
           players: newPlayers,
@@ -152,7 +154,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
           gameMode: 'exploration',
           showingHint: false,
           isVictory: true,
-          isGameOver: true,
+          isCelebrating: true, // Start victory dance!
         });
       } else {
         set({
@@ -175,7 +177,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
 
         set({
           wrongAnswers: newWrongAnswers,
-          isEjecting: true, // Trigger ejection animation
+          isEjecting: true,
           players: newPlayers,
           activeItem: null,
           activeQuestion: null,
@@ -192,11 +194,18 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
   },
 
   completeEjection: () => {
-    // Called after ejection animation finishes
     set({
       isEjecting: false,
       isGameOver: true,
       isVictory: false,
+    });
+  },
+
+  completeCelebration: () => {
+    set({
+      isCelebrating: false,
+      isGameOver: true,
+      isVictory: true,
     });
   },
 
@@ -238,6 +247,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
       ],
       completedItems: new Set(),
       isEjecting: false,
+      isCelebrating: false,
     });
   },
 
@@ -252,7 +262,7 @@ export const useGameStore = create<GameState & GameActions>((set, get) => ({
   // AI player behavior
   updateAIPlayer: () => {
     const state = get();
-    if (state.gameMode !== 'exploration' || state.isGameOver || state.isEjecting) return;
+    if (state.gameMode !== 'exploration' || state.isGameOver || state.isEjecting || state.isCelebrating) return;
 
     const aiPlayer = state.players.find(p => p.isAI);
     if (!aiPlayer) return;

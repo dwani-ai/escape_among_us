@@ -11,6 +11,7 @@ import TransitionScreen from '@/components/TransitionScreen';
 import QuizModal from '@/components/QuizModal';
 import CluePanel from '@/components/CluePanel';
 import EjectionAnimation from '@/components/EjectionAnimation';
+import VictoryAnimation from '@/components/VictoryAnimation';
 import { rooms } from '@/data/rooms';
 
 export default function Home() {
@@ -22,9 +23,12 @@ export default function Home() {
     isGameOver,
     isTransitioning,
     isEjecting,
+    isCelebrating,
     gameMode,
     players,
     completeEjection,
+    completeCelebration,
+    resetGame,
   } = useGameStore();
 
   // Handle hydration
@@ -74,17 +78,30 @@ export default function Home() {
     completeEjection();
   }, [completeEjection]);
 
-  // Allow skipping ejection animation with any key
+  const handleVictoryComplete = useCallback(() => {
+    completeCelebration();
+  }, [completeCelebration]);
+
+  const handlePlayAgain = useCallback(() => {
+    resetGame();
+    setGameStarted(false);
+  }, [resetGame]);
+
+  // Allow skipping ejection/victory animation with any key
   useEffect(() => {
-    if (!isEjecting) return;
+    if (!isEjecting && !isCelebrating) return;
 
     const handleKeyPress = () => {
-      handleEjectionComplete();
+      if (isEjecting) {
+        handleEjectionComplete();
+      } else if (isCelebrating) {
+        handleVictoryComplete();
+      }
     };
 
     window.addEventListener('keydown', handleKeyPress);
     return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [isEjecting, handleEjectionComplete]);
+  }, [isEjecting, isCelebrating, handleEjectionComplete, handleVictoryComplete]);
 
   if (!mounted) {
     return (
@@ -142,6 +159,14 @@ export default function Home() {
       {/* Quiz modal */}
       {gameMode === 'quiz' && <QuizModal />}
 
+      {/* Victory dance animation - plays BEFORE game over */}
+      {isCelebrating && (
+        <VictoryAnimation
+          players={players}
+          onComplete={handleVictoryComplete}
+        />
+      )}
+
       {/* Ejection animation - plays BEFORE game over */}
       {isEjecting && mainPlayer && (
         <EjectionAnimation
@@ -153,8 +178,8 @@ export default function Home() {
       {/* Transition screen */}
       {isTransitioning && <TransitionScreen />}
 
-      {/* Game over screen - shows AFTER ejection animation */}
-      {isGameOver && !isEjecting && <GameOver />}
+      {/* Game over screen - shows AFTER animations */}
+      {isGameOver && !isEjecting && !isCelebrating && <GameOver />}
     </main>
   );
 }

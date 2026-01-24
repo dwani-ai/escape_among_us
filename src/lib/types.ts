@@ -72,7 +72,8 @@ export interface GameState {
   maxWrongAnswers: number;
   isGameOver: boolean;
   isVictory: boolean;
-  isEjecting: boolean; // New: for ejection animation
+  isEjecting: boolean;
+  isCelebrating: boolean; // New: for victory dance animation
   players: Player[];
   currentPlayerId: string;
   completedItems: Set<string>;
@@ -94,7 +95,8 @@ export interface GameActions {
   toggleHint: () => void;
   setTransitioning: (value: boolean) => void;
   updateAIPlayer: () => void;
-  completeEjection: () => void; // New: called after ejection animation
+  completeEjection: () => void;
+  completeCelebration: () => void; // New: called after victory animation
 }
 
 export interface KeysPressed {

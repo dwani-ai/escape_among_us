@@ -1,11 +1,20 @@
 # Escape Among Us 🚀
 
-An exciting educational escape room game featuring Among Us-style characters! Players must solve puzzles, answer quiz questions, and escape through 5 themed rooms without getting ejected.
+An exciting **multiplayer** educational escape room game featuring Among Us-style characters! Players must solve puzzles, answer quiz questions, and escape through 5 themed rooms. Create a game session and invite friends with a unique game code!
 
-![Escape Among Us](https://img.shields.io/badge/Next.js-15-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Tailwind](https://img.shields.io/badge/Tailwind-4-cyan)
+![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Socket.io](https://img.shields.io/badge/Socket.io-4-purple) ![Docker](https://img.shields.io/badge/Docker-Ready-blue)
 
-## 🎮 Game Features
+## 🎮 Features
 
+### Multiplayer
+- **1-4 Players** per game session
+- **Game Codes** - Create and share 6-character codes to invite friends
+- **Real-time Sync** - See other players move in real-time via WebSockets
+- **Chat System** - Communicate with teammates during gameplay
+- **Live Map View** - Track all players across rooms
+- **Leaderboard** - Compare scores with other players
+
+### Gameplay
 - **5 Themed Escape Rooms:**
   - 🏛️ Seven Wonders of the World
   - ⚽ World Cup Football
@@ -13,105 +22,196 @@ An exciting educational escape room game featuring Among Us-style characters! Pl
   - 🧮 Maths & Logic
   - ⚛️ Science & Physics
 
-- **Among Us Characters:** Customizable player colors with SVG-based Among Us style avatars
-- **Quiz-Based Gameplay:** Answer questions correctly to progress
-- **3 Strikes System:** 3 wrong answers = EJECTED! 💀
-- **Hints System:** Use hints when stuck (costs 50 points)
-- **Voice Integration:** Eleven Labs voice support for audio hints
-- **Beautiful 3D-Styled Rooms:** Immersive visuals with themed decorations
-- **Real-time Score Tracking:** Earn points for correct answers
+- **Random Room Order** - Each player gets a randomized room sequence
+- **Interactive Items** - Walk around and interact with objects
+- **Quiz Questions** - Answer correctly to unlock items
+- **3 Strikes System** - 3 wrong answers = EJECTED! 💀
+- **Victory Dances** - Fortnite-style celebration when you escape!
+
+### Visual Features
+- **Among Us Characters** - 10 customizable colors
+- **3D-Styled Rooms** - Immersive environments
+- **Ejection Animation** - Dramatic space ejection sequence
+- **Victory Celebration** - Dance party with confetti!
 
 ## 🚀 Getting Started
 
 ### Prerequisites
-
-- Node.js 18+ 
+- Node.js 20+
 - npm or yarn
 
-### Installation
+### Local Development
 
 ```bash
 # Install dependencies
 npm install
 
-# Run development server
+# Start the multiplayer server (includes Socket.io)
 npm run dev
+
+# Or use the standard Next.js dev server (no multiplayer)
+npm run dev:next
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser to play!
+Open [http://localhost:3000](http://localhost:3000) in your browser!
 
-### Build for Production
+### Production Build
 
 ```bash
 npm run build
 npm start
 ```
 
-## 🎯 How to Play
+## 🐳 Docker Deployment
 
-1. **Enter your name** and choose your character color
-2. **Read the clues** on the left panel to understand the room's theme
-3. **Answer quiz questions** - each room has 4 questions
-4. **Use hints** if you're stuck (costs 50 points)
-5. **Don't get 3 wrong answers** or you'll be ejected!
-6. **Complete all 5 rooms** to win the game
+### Using Docker Compose (Recommended)
 
-## 🔊 Voice Integration (Eleven Labs)
+```bash
+# Build and start
+docker-compose up -d
 
-The game includes voice hint support. To enable Eleven Labs integration:
+# View logs
+docker-compose logs -f
 
-1. Get an API key from [Eleven Labs](https://elevenlabs.io)
-2. Update the `useVoice` hook with your API key:
-
-```typescript
-const { speak } = useVoice({
-  apiKey: 'your-eleven-labs-api-key',
-  voiceId: 'optional-voice-id'
-});
+# Stop
+docker-compose down
 ```
 
-Without an API key, the game falls back to the browser's built-in speech synthesis.
+### Using Docker Directly
+
+```bash
+# Build the image
+docker build -t escape-among-us .
+
+# Run the container
+docker run -p 3000:3000 escape-among-us
+```
+
+The game will be available at `http://localhost:3000`
+
+## 🎯 How to Play
+
+### Creating a Game
+1. Click **"Create Game"**
+2. Enter your name and choose a color
+3. Share the **6-character game code** with friends
+4. Wait for players to join (1-4 players)
+5. Click **"Ready"** and then **"Start Game"**
+
+### Joining a Game
+1. Click **"Join Game"**
+2. Enter the game code from your friend
+3. Enter your name and choose an available color
+4. Click **"Ready"** when you're set to play
+
+### In-Game Controls
+| Key | Action |
+|-----|--------|
+| W/↑ | Move Up |
+| A/← | Move Left |
+| S/↓ | Move Down |
+| D/→ | Move Right |
+| E/Space | Interact with items / Enter exit |
+
+### Game Rules
+- Walk to glowing items and press **E** to interact
+- Answer quiz questions correctly to unlock items
+- Complete all 4 items in a room to unlock the exit door
+- **3 wrong answers = EJECTED!** 💀
+- Each player has a randomized room order
+- First to escape all 5 rooms wins!
+
+## 🗺️ Map View
+
+Press the **"🗺️ Map"** button to see:
+- All players' current rooms
+- Who's escaped (🏆)
+- Live leaderboard with scores
+- Item progress per room
+
+## 💬 Chat
+
+Click the **"💬"** button to open chat:
+- Send messages to all players
+- Coordinate strategies
+- Celebrate victories!
 
 ## 🏗️ Project Structure
 
 ```
-src/
-├── app/
-│   ├── globals.css      # Global styles & animations
-│   ├── layout.tsx       # Root layout
-│   └── page.tsx         # Main game page
-├── components/
-│   ├── AmongUsCharacter.tsx  # SVG Among Us character
-│   ├── CluePanel.tsx         # Room clues panel
-│   ├── GameOver.tsx          # Victory/Defeat screen
-│   ├── HUD.tsx               # Heads-up display
-│   ├── Quiz.tsx              # Quiz component
-│   ├── Room.tsx              # 3D-styled room
-│   ├── StartScreen.tsx       # Game start screen
-│   ├── TransitionScreen.tsx  # Room transition
-│   └── VoiceButton.tsx       # Voice hint button
-├── data/
-│   └── rooms.ts         # Room data & questions
-├── hooks/
-│   └── useVoice.ts      # Voice synthesis hook
-└── lib/
-    ├── gameStore.ts     # Zustand game state
-    └── types.ts         # TypeScript interfaces
+├── server.js              # Custom Node.js server with Socket.io
+├── Dockerfile             # Docker production build
+├── docker-compose.yml     # Docker Compose configuration
+├── src/
+│   ├── app/
+│   │   ├── api/health/    # Health check endpoint
+│   │   ├── globals.css    # Animations & styles
+│   │   ├── layout.tsx     # Root layout
+│   │   └── page.tsx       # Main game page
+│   ├── components/
+│   │   ├── AmongUsCharacter.tsx   # SVG character
+│   │   ├── EjectionAnimation.tsx  # Ejection sequence
+│   │   ├── GameCanvas.tsx         # Game world
+│   │   ├── Lobby.tsx              # Create/Join screens
+│   │   ├── MapView.tsx            # Player map
+│   │   ├── MultiplayerHUD.tsx     # Game HUD
+│   │   ├── QuizModal.tsx          # Quiz interface
+│   │   └── VictoryAnimation.tsx   # Win celebration
+│   ├── data/
+│   │   └── rooms.ts       # Room data & questions
+│   ├── hooks/
+│   │   └── useSocket.ts   # Socket.io hook
+│   └── lib/
+│       ├── gameStore.ts   # Zustand state
+│       ├── multiplayerTypes.ts  # MP types
+│       └── types.ts       # Core types
 ```
 
 ## 🛠️ Tech Stack
 
-- **Framework:** Next.js 15 with App Router
+- **Framework:** Next.js 16 with App Router
 - **Language:** TypeScript
 - **Styling:** Tailwind CSS 4
-- **State Management:** Zustand
-- **Voice:** Eleven Labs API / Web Speech API
+- **State:** Zustand
+- **Realtime:** Socket.io
+- **Deployment:** Docker
+
+## 🔧 Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `PORT` | Server port | 3000 |
+| `NODE_ENV` | Environment | development |
+| `HOSTNAME` | Server hostname | localhost |
+
+## 📡 WebSocket Events
+
+### Client → Server
+- `create-game` - Create new session
+- `join-game` - Join existing session
+- `player-ready` - Toggle ready status
+- `start-game` - Start the game (host)
+- `player-move` - Send position updates
+- `item-completed` - Mark item done
+- `wrong-answer` - Report wrong answer
+- `room-completed` - Move to next room
+- `chat-message` - Send chat message
+
+### Server → Client
+- `game-created` - Session created
+- `game-joined` - Successfully joined
+- `player-joined` - New player arrived
+- `session-updated` - State changed
+- `game-started` - Game began
+- `player-moved` - Other player moved
+- `player-ejected` - Someone ejected
+- `chat-message` - New chat message
 
 ## 🎨 Customization
 
 ### Adding New Rooms
 
-Edit `src/data/rooms.ts` to add new themed rooms:
+Edit `src/data/rooms.ts`:
 
 ```typescript
 {
@@ -119,44 +219,56 @@ Edit `src/data/rooms.ts` to add new themed rooms:
   name: 'Your Room Name',
   theme: 'your-theme',
   description: 'Room description',
-  backgroundGradient: 'from-color-900 via-color-800 to-color-700',
+  backgroundGradient: 'from-color-900 to-color-700',
   accentColor: '#hexcolor',
   icon: '🎯',
-  clues: ['Clue 1', 'Clue 2', 'Clue 3'],
-  questions: [
-    {
-      id: 'q1',
-      question: 'Your question?',
-      options: ['A', 'B', 'C', 'D'],
-      correctAnswer: 0, // Index of correct answer
-      hint: 'A helpful hint',
-      voiceScript: 'Text for voice synthesis'
-    }
-  ]
+  exitDoor: { x: 85, y: 50 },
+  items: [...],
+  questions: [...],
+  clues: [...],
 }
 ```
 
-### Changing Character Colors
+### Changing Max Players
 
-Edit `src/lib/types.ts` to add new player colors:
+Edit `server.js`:
 
-```typescript
-export type PlayerColor = 'red' | 'blue' | 'your-color';
+```javascript
+const session = {
+  maxPlayers: 4,  // Change this
+  minPlayers: 1,
+  // ...
+};
 ```
 
-Then update the color map in `AmongUsCharacter.tsx`.
+## 📝 API Endpoints
 
-## 📝 Original Concept
+- `GET /api/health` - Health check for Docker/Kubernetes
 
-> Players/Agents have to interact with items, learn the solution and go into the next room.
-> - 3 wrong answers = ejected from game
-> - All correct answers = move to next room
-> - Video clues/hints using Eleven Labs voice agents
-> - React/Next.js based game with Among Us characters
+## 🚢 Production Deployment
+
+### Docker Swarm / Kubernetes
+
+The app includes health checks compatible with orchestration platforms:
+
+```yaml
+healthcheck:
+  test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
+  interval: 30s
+  timeout: 10s
+  retries: 3
+```
+
+### Scaling Considerations
+
+For production with multiple instances, consider:
+- Redis for session storage (adapter included in Socket.io)
+- Load balancer with sticky sessions
+- Shared state management
 
 ## 📄 License
 
-MIT License - feel free to use this for your hackathon or personal projects!
+MIT License - feel free to use for hackathons or personal projects!
 
 ---
 

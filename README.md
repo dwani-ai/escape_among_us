@@ -89,6 +89,45 @@ docker run -p 3000:3000 escape-among-us
 
 The game will be available at `http://localhost:3000`
 
+### ☁️ GCP Cloud Run Deployment
+
+```bash
+# Set your project ID
+export PROJECT_ID=your-gcp-project-id
+
+# Build and push to Google Container Registry
+docker build -t gcr.io/$PROJECT_ID/escape-among-us .
+docker push gcr.io/$PROJECT_ID/escape-among-us
+
+# Or use Cloud Build
+gcloud builds submit --tag gcr.io/$PROJECT_ID/escape-among-us
+
+# Deploy to Cloud Run
+gcloud run deploy escape-among-us \
+  --image gcr.io/$PROJECT_ID/escape-among-us \
+  --platform managed \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --port 3000 \
+  --memory 512Mi \
+  --cpu 1 \
+  --min-instances 0 \
+  --max-instances 10
+```
+
+### ☁️ GCP Compute Engine Deployment
+
+```bash
+# SSH into your VM
+gcloud compute ssh your-vm-name --zone=us-central1-a
+
+# Pull and run the container
+docker pull gcr.io/$PROJECT_ID/escape-among-us
+docker run -d -p 80:3000 --restart=always gcr.io/$PROJECT_ID/escape-among-us
+```
+
+**Note:** The server binds to `0.0.0.0` to accept external connections. Make sure your firewall rules allow traffic on port 3000 (or 80 if you're mapping ports).
+
 ## 🎯 How to Play
 
 ### Creating a Game

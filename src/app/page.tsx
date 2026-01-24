@@ -12,6 +12,10 @@ import ExitDoor from '@/components/ExitDoor';
 import EjectionAnimation from '@/components/EjectionAnimation';
 import VictoryAnimation from '@/components/VictoryAnimation';
 import CompetitionLostAnimation from '@/components/CompetitionLostAnimation';
+import FaceOffSelectModal from '@/components/FaceOffSelectModal';
+import FaceOffQuestionModal from '@/components/FaceOffQuestionModal';
+import FaceOffResultModal from '@/components/FaceOffResultModal';
+import FaceOffWaitingModal from '@/components/FaceOffWaitingModal';
 import CluePanel from '@/components/CluePanel';
 
 export default function Home() {
@@ -33,6 +37,7 @@ export default function Home() {
   const [nearbyItem, setNearbyItem] = useState<InteractiveItem | null>(null);
   const [canExit, setCanExit] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const [showChallengeMenu, setShowChallengeMenu] = useState<string | null>(null);
 
   const keysPressed = useRef({ up: false, down: false, left: false, right: false });
   const gameLoopRef = useRef<number | null>(null);
@@ -44,6 +49,12 @@ export default function Home() {
     error,
     chatMessages,
     competitionLost,
+    faceOffSelectData,
+    faceOffChallenge,
+    faceOffActive,
+    faceOffQuestion,
+    faceOffAnswerResult,
+    faceOffCompleted,
     createGame,
     joinGame,
     toggleReady,
@@ -55,6 +66,10 @@ export default function Home() {
     sendChatMessage,
     leaveGame,
     clearCompetitionLost,
+    initiateFaceOff,
+    selectFaceOffQuestions,
+    answerFaceOff,
+    clearFaceOffState,
   } = useSocket();
 
   // Hydration fix
@@ -85,9 +100,12 @@ export default function Home() {
     return playerActualRoom === actualRoomIndex && p.currentRoomIndex === currentRoomIndex;
   }) ?? [];
 
+  // Check if there's an active face-off blocking actions
+  const isFaceOffActive = !!(faceOffSelectData || faceOffActive || faceOffChallenge);
+
   // Keyboard controls
   useEffect(() => {
-    if (!gameSession || gameSession.status !== 'playing' || activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost) {
+    if (!gameSession || gameSession.status !== 'playing' || activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost || isFaceOffActive) {
       return;
     }
 
@@ -116,6 +134,9 @@ export default function Home() {
           } else if (canExit) {
             handleExitRoom();
           }
+          break;
+        case 'escape':
+          setShowChallengeMenu(null);
           break;
       }
     };
@@ -148,11 +169,11 @@ export default function Home() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [gameSession, activeQuestion, nearbyItem, canExit, isEjecting, isCelebrating, isFinished, isCompetitionLost]);
+  }, [gameSession, activeQuestion, nearbyItem, canExit, isEjecting, isCelebrating, isFinished, isCompetitionLost, isFaceOffActive]);
 
   // Game loop
   useEffect(() => {
-    if (!gameSession || gameSession.status !== 'playing' || activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost) {
+    if (!gameSession || gameSession.status !== 'playing' || activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost || isFaceOffActive) {
       return;
     }
 
@@ -199,7 +220,7 @@ export default function Home() {
         cancelAnimationFrame(gameLoopRef.current);
       }
     };
-  }, [gameSession, sendMovement, localDirection, activeQuestion, isEjecting, isCelebrating, isFinished, isCompetitionLost]);
+  }, [gameSession, sendMovement, localDirection, activeQuestion, isEjecting, isCelebrating, isFinished, isCompetitionLost, isFaceOffActive]);
 
   // Check for nearby items and exit
   useEffect(() => {
@@ -304,6 +325,17 @@ export default function Home() {
   const handleCompetitionLostComplete = () => {
     setIsCompetitionLost(false);
     setIsFinished(true);
+  };
+
+  const handleChallenge = (targetPlayerId: string) => {
+    const roomTheme = rooms[actualRoomIndex]?.theme || 'science-physics';
+    initiateFaceOff(targetPlayerId, roomTheme);
+    setShowChallengeMenu(null);
+  };
+
+  // Get player colors for face-off displays
+  const getPlayerColor = (id: string): PlayerColor => {
+    return gameSession?.players.find(p => p.id === id)?.color || 'red';
   };
 
   if (!mounted) {
@@ -491,7 +523,7 @@ export default function Home() {
             />
           )}
 
-          {/* Other players in same room */}
+          {/* Other players in same room - CLICKABLE for face-off! */}
           {gameSession.players
             .filter(p => {
               if (p.id === playerId || !p.isAlive) return false;
@@ -501,14 +533,15 @@ export default function Home() {
             .map(player => (
               <div
                 key={player.id}
-                className="absolute transition-all duration-150 z-25"
+                className="absolute transition-all duration-150 z-25 cursor-pointer group"
                 style={{
                   left: `${player.position.x}%`,
                   top: `${player.position.y}%`,
                   transform: 'translate(-50%, -50%)',
                 }}
+                onClick={() => setShowChallengeMenu(showChallengeMenu === player.id ? null : player.id)}
               >
-                <div className="relative opacity-90">
+                <div className="relative opacity-90 hover:opacity-100 transition-opacity">
                   <AmongUsCharacter
                     color={player.color}
                     size={60}
@@ -518,7 +551,48 @@ export default function Home() {
                   <div className="absolute -top-5 left-1/2 -translate-x-1/2 bg-red-600/80 px-2 py-0.5 rounded text-xs text-white whitespace-nowrap">
                     ⚔️ {player.name}
                   </div>
+                  
+                  {/* Hover tooltip */}
+                  <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="bg-black/80 text-white text-xs px-2 py-1 rounded whitespace-nowrap">
+                      Click to challenge!
+                    </span>
+                  </div>
                 </div>
+
+                {/* Challenge menu popup */}
+                {showChallengeMenu === player.id && (
+                  <div className="absolute -top-24 left-1/2 -translate-x-1/2 z-50 animate-scale-in">
+                    <div className="bg-slate-900/95 backdrop-blur border-2 border-red-500 rounded-xl p-3 shadow-2xl">
+                      <p className="text-white text-sm font-bold mb-2 text-center">
+                        Challenge {player.name}?
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleChallenge(player.id);
+                          }}
+                          className="px-4 py-2 bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-500 hover:to-orange-500 text-white text-sm font-bold rounded-lg transition-all"
+                        >
+                          ⚔️ FACE-OFF!
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowChallengeMenu(null);
+                          }}
+                          className="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm rounded-lg transition-all"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                      <p className="text-xs text-slate-400 mt-2 text-center">
+                        ⚠️ Risky! They might eject you!
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
 
@@ -547,7 +621,7 @@ export default function Home() {
           )}
 
           {/* Interaction prompts */}
-          {nearbyItem && !activeQuestion && (
+          {nearbyItem && !activeQuestion && !isFaceOffActive && (
             <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-40">
               <div className="bg-black/80 backdrop-blur px-6 py-3 rounded-xl text-white text-center animate-bounce">
                 <p className="font-bold">{nearbyItem.name}</p>
@@ -556,7 +630,7 @@ export default function Home() {
             </div>
           )}
 
-          {canExit && !nearbyItem && !activeQuestion && (
+          {canExit && !nearbyItem && !activeQuestion && !isFaceOffActive && (
             <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-40">
               <div className="bg-green-600/90 backdrop-blur px-6 py-3 rounded-xl text-white text-center animate-pulse">
                 <p className="font-bold">🚪 Exit Unlocked!</p>
@@ -564,6 +638,18 @@ export default function Home() {
                 {playersInSameRoom.length > 0 && (
                   <p className="text-yellow-300 text-xs mt-1">⚡ Hurry! You&apos;ll eject competitors!</p>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* Face-off tip when competitors present */}
+          {playersInSameRoom.length > 0 && !activeQuestion && !isFaceOffActive && (
+            <div className="absolute top-20 left-4 z-30">
+              <div className="bg-red-600/80 backdrop-blur rounded-lg px-3 py-2 text-sm text-white max-w-[200px]">
+                <p className="font-bold mb-1">⚔️ Face-Off Available!</p>
+                <p className="text-xs text-red-200">
+                  Click on a competitor to challenge them. Win = they&apos;re ejected. Lose = you&apos;re ejected!
+                </p>
               </div>
             </div>
           )}
@@ -682,6 +768,102 @@ export default function Home() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ========== FACE-OFF MODALS ========== */}
+
+      {/* Face-off: Challenger selecting questions */}
+      {faceOffSelectData && (
+        <FaceOffSelectModal
+          availableQuestions={faceOffSelectData.availableQuestions}
+          targetName={faceOffSelectData.targetName}
+          onSelectQuestions={selectFaceOffQuestions}
+          onCancel={() => clearFaceOffState()}
+        />
+      )}
+
+      {/* Face-off: Challenged player waiting/notification */}
+      {faceOffChallenge && !faceOffActive && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm">
+          <div className="bg-gradient-to-br from-red-900 via-slate-900 to-orange-900 rounded-2xl p-8 shadow-2xl border-2 border-red-500/50 text-center max-w-md mx-4 animate-scale-in">
+            <div className="text-6xl mb-4 animate-bounce">⚔️</div>
+            <h2 className="text-2xl font-black text-red-400 mb-2">INCOMING CHALLENGE!</h2>
+            <div className="my-6">
+              <AmongUsCharacter color={faceOffChallenge.challengerColor} size={80} isAlive={true} />
+              <p className="text-white font-bold mt-2">{faceOffChallenge.challengerName}</p>
+            </div>
+            <p className="text-slate-300 mb-4">
+              is selecting questions to challenge you!
+            </p>
+            <div className="bg-yellow-500/20 rounded-lg p-3 border border-yellow-500/30">
+              <p className="text-yellow-300 text-sm">
+                ⚠️ Get ready to answer 3 Yes/No questions!
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                Answer all 3 correctly to eject them instead!
+              </p>
+            </div>
+            <div className="mt-6">
+              <div className="animate-pulse text-slate-400">Waiting for questions...</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Face-off: Active (watching for non-participants) */}
+      {faceOffActive && playerId !== faceOffActive.challengerId && playerId !== faceOffActive.challengedId && (
+        <FaceOffWaitingModal
+          faceOff={faceOffActive}
+          challengerColor={getPlayerColor(faceOffActive.challengerId)}
+          challengedColor={getPlayerColor(faceOffActive.challengedId)}
+          currentPlayerId={playerId || ''}
+        />
+      )}
+
+      {/* Face-off: Challenger waiting for answers */}
+      {faceOffActive && playerId === faceOffActive.challengerId && (
+        <FaceOffWaitingModal
+          faceOff={faceOffActive}
+          challengerColor={getPlayerColor(faceOffActive.challengerId)}
+          challengedColor={getPlayerColor(faceOffActive.challengedId)}
+          currentPlayerId={playerId || ''}
+        />
+      )}
+
+      {/* Face-off: Challenged player answering questions */}
+      {faceOffActive && faceOffQuestion && playerId === faceOffActive.challengedId && (
+        <FaceOffQuestionModal
+          question={faceOffQuestion.question}
+          questionNumber={faceOffQuestion.questionNumber}
+          totalQuestions={faceOffQuestion.totalQuestions}
+          correctSoFar={faceOffQuestion.correctSoFar}
+          challengerName={faceOffActive.challengerName}
+          challengerColor={getPlayerColor(faceOffActive.challengerId)}
+          lastResult={faceOffAnswerResult}
+          onAnswer={answerFaceOff}
+        />
+      )}
+
+      {/* Face-off: Result */}
+      {faceOffCompleted && (
+        <FaceOffResultModal
+          ejectedId={faceOffCompleted.ejectedId}
+          ejectedName={faceOffCompleted.ejectedName}
+          survivorId={faceOffCompleted.survivorId}
+          survivorName={faceOffCompleted.survivorName}
+          ejectedColor={getPlayerColor(faceOffCompleted.ejectedId)}
+          survivorColor={getPlayerColor(faceOffCompleted.survivorId)}
+          currentPlayerId={playerId || ''}
+          reason={faceOffCompleted.reason}
+          message={faceOffCompleted.message}
+          onClose={() => {
+            clearFaceOffState();
+            // Check if current player was ejected
+            if (faceOffCompleted.ejectedId === playerId) {
+              setIsFinished(true);
+            }
+          }}
+        />
       )}
 
       {/* Competition Lost Animation */}

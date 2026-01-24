@@ -17,6 +17,7 @@ import FaceOffQuestionModal from '@/components/FaceOffQuestionModal';
 import FaceOffResultModal from '@/components/FaceOffResultModal';
 import FaceOffWaitingModal from '@/components/FaceOffWaitingModal';
 import CluePanel from '@/components/CluePanel';
+import MobileControls from '@/components/MobileControls';
 
 export default function Home() {
   const [mounted, setMounted] = useState(false);
@@ -45,6 +46,7 @@ export default function Home() {
   const [isAnswerCorrect, setIsAnswerCorrect] = useState(false);
 
   const keysPressed = useRef({ up: false, down: false, left: false, right: false });
+  const mobileInput = useRef({ up: false, down: false, left: false, right: false });
   const gameLoopRef = useRef<number | null>(null);
 
   const {
@@ -185,14 +187,16 @@ export default function Home() {
     const MOVE_SPEED = 1.5;
 
     const gameLoop = () => {
+      // Combine keyboard and mobile inputs
       const keys = keysPressed.current;
+      const mobile = mobileInput.current;
       let dx = 0;
       let dy = 0;
 
-      if (keys.up) dy -= 1;
-      if (keys.down) dy += 1;
-      if (keys.left) dx -= 1;
-      if (keys.right) dx += 1;
+      if (keys.up || mobile.up) dy -= 1;
+      if (keys.down || mobile.down) dy += 1;
+      if (keys.left || mobile.left) dx -= 1;
+      if (keys.right || mobile.right) dx += 1;
 
       if (dx !== 0 || dy !== 0) {
         // Normalize diagonal movement
@@ -355,6 +359,19 @@ export default function Home() {
     setShowChallengeMenu(null);
   };
 
+  // Mobile controls handlers
+  const handleMobileMove = useCallback((directions: { up: boolean; down: boolean; left: boolean; right: boolean }) => {
+    mobileInput.current = directions;
+  }, []);
+
+  const handleMobileInteract = useCallback(() => {
+    if (nearbyItem) {
+      handleInteract(nearbyItem);
+    } else if (canExit) {
+      handleExitRoom();
+    }
+  }, [nearbyItem, canExit]);
+
   // Get player colors for face-off displays
   const getPlayerColor = (id: string): PlayerColor => {
     return gameSession?.players.find(p => p.id === id)?.color || 'red';
@@ -489,13 +506,13 @@ export default function Home() {
 
         {/* Game Canvas */}
         <div 
-          className={`relative w-full h-[600px] rounded-2xl overflow-hidden shadow-2xl bg-gradient-to-br ${currentRoom?.backgroundGradient}`}
-          style={{ perspective: '1000px' }}
+          className={`relative w-full h-[600px] md:h-[600px] rounded-2xl overflow-hidden shadow-2xl bg-gradient-to-br ${currentRoom?.backgroundGradient} game-canvas-mobile touch-none`}
+          style={{ perspective: '1000px', minHeight: '350px', maxHeight: 'calc(100vh - 250px)' }}
         >
           {/* Room effects */}
-          <div className="absolute top-0 left-0 right-0 h-24 bg-gradient-to-b from-black/50 to-transparent z-10" />
-          <div className="absolute top-0 left-0 w-16 h-full" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,0.5) 0%, transparent 100%)' }} />
-          <div className="absolute top-0 right-0 w-16 h-full" style={{ background: 'linear-gradient(-90deg, rgba(0,0,0,0.5) 0%, transparent 100%)' }} />
+          <div className="absolute top-0 left-0 right-0 h-16 md:h-24 bg-gradient-to-b from-black/50 to-transparent z-10" />
+          <div className="absolute top-0 left-0 w-8 md:w-16 h-full" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,0.5) 0%, transparent 100%)' }} />
+          <div className="absolute top-0 right-0 w-8 md:w-16 h-full" style={{ background: 'linear-gradient(-90deg, rgba(0,0,0,0.5) 0%, transparent 100%)' }} />
 
           {/* Floor */}
           <div 
@@ -642,21 +659,27 @@ export default function Home() {
             </div>
           )}
 
-          {/* Interaction prompts */}
+          {/* Interaction prompts - positioned higher on mobile for touch controls */}
           {nearbyItem && !activeQuestion && !isFaceOffActive && (
-            <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-40">
-              <div className="bg-black/80 backdrop-blur px-6 py-3 rounded-xl text-white text-center animate-bounce">
-                <p className="font-bold">{nearbyItem.name}</p>
-                <p className="text-sm text-gray-300">Press <kbd className="bg-white/20 px-2 py-0.5 rounded mx-1">E</kbd> to interact</p>
+            <div className="absolute bottom-8 md:bottom-24 left-1/2 -translate-x-1/2 z-40">
+              <div className="bg-black/80 backdrop-blur px-4 md:px-6 py-2 md:py-3 rounded-xl text-white text-center animate-bounce">
+                <p className="font-bold text-sm md:text-base">{nearbyItem.name}</p>
+                <p className="text-xs md:text-sm text-gray-300">
+                  <span className="hidden md:inline">Press <kbd className="bg-white/20 px-2 py-0.5 rounded mx-1">E</kbd> to interact</span>
+                  <span className="md:hidden">Tap INTERACT button</span>
+                </p>
               </div>
             </div>
           )}
 
           {canExit && !nearbyItem && !activeQuestion && !isFaceOffActive && (
-            <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-40">
-              <div className="bg-green-600/90 backdrop-blur px-6 py-3 rounded-xl text-white text-center animate-pulse">
-                <p className="font-bold">🚪 Exit Unlocked!</p>
-                <p className="text-sm">Press <kbd className="bg-white/20 px-2 py-0.5 rounded mx-1">E</kbd> to proceed</p>
+            <div className="absolute bottom-8 md:bottom-24 left-1/2 -translate-x-1/2 z-40">
+              <div className="bg-green-600/90 backdrop-blur px-4 md:px-6 py-2 md:py-3 rounded-xl text-white text-center animate-pulse">
+                <p className="font-bold text-sm md:text-base">🚪 Exit Unlocked!</p>
+                <p className="text-xs md:text-sm">
+                  <span className="hidden md:inline">Press <kbd className="bg-white/20 px-2 py-0.5 rounded mx-1">E</kbd> to proceed</span>
+                  <span className="md:hidden">Tap INTERACT to proceed</span>
+                </p>
                 {playersInSameRoom.length > 0 && (
                   <p className="text-yellow-300 text-xs mt-1">⚡ Hurry! You&apos;ll eject competitors!</p>
                 )}
@@ -676,8 +699,8 @@ export default function Home() {
             </div>
           )}
 
-          {/* Controls hint */}
-          <div className="absolute bottom-4 left-4 z-20">
+          {/* Controls hint - hidden on mobile */}
+          <div className="absolute bottom-4 left-4 z-20 hidden md:block desktop-controls-hint">
             <div className="bg-black/60 backdrop-blur rounded-lg px-3 py-2 text-xs text-white/70">
               <div className="flex items-center gap-4">
                 <div>
@@ -993,6 +1016,13 @@ export default function Home() {
           onComplete={handleVictoryComplete}
         />
       )}
+
+      {/* Mobile Controls - only visible on touch devices */}
+      <MobileControls
+        onMove={handleMobileMove}
+        onInteract={handleMobileInteract}
+        disabled={!!activeQuestion || isEjecting || isCelebrating || isFinished || isCompetitionLost || isFaceOffActive}
+      />
     </main>
   );
 }

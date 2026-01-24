@@ -15,6 +15,10 @@ import LanguageSelector from './LanguageSelector';
 import Leaderboard from './Leaderboard';
 import DifficultySelector from './DifficultySelector';
 import ParentalControls from './ParentalControls';
+import AchievementsGallery from './AchievementsGallery';
+import SoundSettings from './SoundSettings';
+import { checkDailyReward, PowerUpReward } from '@/lib/powerups';
+import { getTotalAchievementPoints, getAchievementProgressPercent } from '@/lib/achievements';
 
 export interface GameStartSettings {
   difficulty: Difficulty;
@@ -57,6 +61,10 @@ export const Lobby: React.FC<LobbyProps> = ({
   const [gameCode, setGameCode] = useState('');
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showParentalControls, setShowParentalControls] = useState(false);
+  const [showAchievements, setShowAchievements] = useState(false);
+  const [dailyReward, setDailyReward] = useState<PowerUpReward | null>(null);
+  const [achievementPoints, setAchievementPoints] = useState(0);
+  const [achievementProgress, setAchievementProgress] = useState(0);
   
   // Game settings
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
@@ -67,6 +75,16 @@ export const Lobby: React.FC<LobbyProps> = ({
   useEffect(() => {
     setParentalSettings(loadParentalSettings());
   }, [showParentalControls]);
+
+  // Check for daily reward and load achievement stats
+  useEffect(() => {
+    const reward = checkDailyReward();
+    if (reward) {
+      setDailyReward(reward);
+    }
+    setAchievementPoints(getTotalAchievementPoints());
+    setAchievementProgress(getAchievementProgressPercent());
+  }, []);
 
   // Apply parental restrictions
   useEffect(() => {
@@ -319,18 +337,52 @@ export const Lobby: React.FC<LobbyProps> = ({
               {isConnected ? t.online : t.connecting}
             </div>
 
+            {/* Daily Reward Banner */}
+            {dailyReward && (
+              <div className="mt-4 p-3 bg-gradient-to-r from-yellow-500/20 to-amber-500/20 border border-yellow-500/50 rounded-xl animate-bounce-in">
+                <div className="flex items-center gap-3">
+                  <span className="text-3xl">🎁</span>
+                  <div>
+                    <p className="text-yellow-400 font-bold text-sm">Daily Reward!</p>
+                    <p className="text-white text-xs">You received: {dailyReward.type === 'shield' ? '🛡️ Shield' : dailyReward.type === 'freeHint' ? '💡 Free Hint' : '⏸️ Time Freeze'}</p>
+                  </div>
+                  <button 
+                    onClick={() => setDailyReward(null)}
+                    className="ml-auto text-slate-400 hover:text-white"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Bottom buttons */}
-            <div className="mt-6 flex gap-3">
+            <div className="mt-6 grid grid-cols-2 gap-3">
               <button
                 onClick={() => setShowLeaderboard(true)}
-                className="flex-1 py-3 rounded-xl font-bold text-base bg-slate-800/80 hover:bg-slate-700/80 text-yellow-400 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
+                className="py-3 rounded-xl font-bold text-sm bg-slate-800/80 hover:bg-slate-700/80 text-yellow-400 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
               >
-                <span className="mr-2">🏆</span>
+                <span className="mr-1">🏆</span>
                 Leaderboard
               </button>
               <button
+                onClick={() => setShowAchievements(true)}
+                className="py-3 rounded-xl font-bold text-sm bg-slate-800/80 hover:bg-slate-700/80 text-purple-400 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
+              >
+                <span className="mr-1">🏅</span>
+                Achievements
+                {achievementProgress > 0 && (
+                  <span className="ml-1 text-xs text-slate-400">({achievementProgress}%)</span>
+                )}
+              </button>
+            </div>
+
+            {/* Settings row */}
+            <div className="mt-3 flex gap-3 items-center justify-between">
+              <SoundSettings compact />
+              <button
                 onClick={() => setShowParentalControls(true)}
-                className="py-3 px-4 rounded-xl font-bold text-base bg-slate-800/80 hover:bg-slate-700/80 text-slate-400 hover:text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
+                className="py-2 px-3 rounded-xl font-bold text-sm bg-slate-800/80 hover:bg-slate-700/80 text-slate-400 hover:text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] border border-slate-700"
                 title="Parental Controls"
               >
                 👨‍👩‍👧
@@ -363,6 +415,11 @@ export const Lobby: React.FC<LobbyProps> = ({
         {/* Parental Controls Modal */}
         {showParentalControls && (
           <ParentalControls onClose={() => setShowParentalControls(false)} />
+        )}
+
+        {/* Achievements Gallery Modal */}
+        {showAchievements && (
+          <AchievementsGallery onClose={() => setShowAchievements(false)} />
         )}
 
         {/* Single Player Setup */}

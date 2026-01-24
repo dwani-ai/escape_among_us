@@ -26,6 +26,9 @@ import Confetti from '@/components/Confetti';
 import ComboDisplay from '@/components/ComboDisplay';
 import QuestionTimer from '@/components/QuestionTimer';
 import PointsPopup from '@/components/PointsPopup';
+import PowerUpsBar, { PowerUpsBarMobile } from '@/components/PowerUpsBar';
+import AchievementNotification from '@/components/AchievementNotification';
+import RewardsModal from '@/components/RewardsModal';
 import { GameStartSettings } from '@/components/Lobby';
 import { 
   Difficulty, 
@@ -36,6 +39,20 @@ import {
   loadParentalSettings,
   saveProgress,
 } from '@/lib/gameSettings';
+import { useSound } from '@/lib/sounds';
+import { 
+  Achievement,
+  updateStats,
+  addPlayedRoom,
+  unlockAchievement,
+} from '@/lib/achievements';
+import {
+  PowerUpType,
+  calculateRewards,
+  grantRewards,
+  PowerUpReward,
+  checkDailyReward,
+} from '@/lib/powerups';
 
 export default function Home() {
   const { t, getRoom: getTranslatedRoom } = useLanguage();
@@ -88,6 +105,23 @@ export default function Home() {
   const [showSessionWarning, setShowSessionWarning] = useState(false);
   const [questionsAnswered, setQuestionsAnswered] = useState(0);
   const [correctAnswers, setCorrectAnswers] = useState(0);
+  
+  // Sound effects
+  const { playSound, startMusic, stopMusic } = useSound();
+  
+  // Achievements
+  const [unlockedAchievement, setUnlockedAchievement] = useState<Achievement | null>(null);
+  const [hintsUsedThisGame, setHintsUsedThisGame] = useState(0);
+  const [perfectRoomsThisGame, setPerfectRoomsThisGame] = useState(0);
+  const [wrongAnswersThisRoom, setWrongAnswersThisRoom] = useState(0);
+  
+  // Power-ups
+  const [activeEffects, setActiveEffects] = useState<PowerUpType[]>([]);
+  const [shieldActive, setShieldActive] = useState(false);
+  const [timeFreezeActive, setTimeFreezeActive] = useState(false);
+  const [doublePointsActive, setDoublePointsActive] = useState(false);
+  const [gameRewards, setGameRewards] = useState<PowerUpReward[]>([]);
+  const [showRewardsModal, setShowRewardsModal] = useState(false);
   
   // Get current difficulty settings (with practice mode overrides)
   const currentSettings = useMemo(() => {
@@ -380,14 +414,129 @@ export default function Home() {
       setActiveQuestion(question);
       setQuestionStartTime(Date.now());
       setShowingHint(false);
+      playSound('click');
     }
   };
 
+  // Power-up handler
+  const handleUsePowerUp = useCallback((type: PowerUpType): boolean => {
+    if (!activeQuestion) return false;
+
+    switch (type) {
+      case 'shield':
+        setShieldActive(true);
+        setActiveEffects(prev => [...prev, 'shield']);
+        return true;
+      
+      case 'timeFreeze':
+        setTimeFreezeActive(true);
+        setActiveEffects(prev => [...prev, 'timeFreeze']);
+        // Auto-disable after 15 seconds
+        setTimeout(() => {
+          setTimeFreezeActive(false);
+          setActiveEffects(prev => prev.filter(e => e !== 'timeFreeze'));
+        }, 15000);
+        return true;
+      
+      case 'freeHint':
+        setShowingHint(true);
+        playSound('click');
+        return true;
+      
+      case 'doublePoints':
+        setDoublePointsActive(true);
+        setActiveEffects(prev => [...prev, 'doublePoints']);
+        return true;
+      
+      case 'skipQuestion':
+        // Treat as correct answer without answering
+        if (activeItem) {
+          setCompletedItems(prev => [...prev, activeItem.id]);
+          const skipPoints = 50; // Reduced points for skip
+          setScore(prev => prev + skipPoints);
+          sendItemCompleted(activeItem.id, score + skipPoints);
+          playSound('correct');
+          
+          // Close quiz
+          setActiveQuestion(null);
+          setActiveItem(null);
+          setShowingHint(false);
+        }
+        return true;
+      
+      case 'extraLife':
+        // Handled differently - increases max lives
+        if (wrongAnswers > 0) {
+          setWrongAnswers(prev => Math.max(0, prev - 1));
+          playSound('powerUp');
+          return true;
+        }
+        return false;
+      
+      default:
+        return false;
+    }
+  }, [activeQuestion, activeItem, score, wrongAnswers, sendItemCompleted, playSound]);
+
   const handleExitRoom = () => {
+    playSound('roomComplete');
+    
+    // Track room for achievements
+    if (currentRoom) {
+      addPlayedRoom(currentRoom.id);
+    }
+    
+    // Check for perfect room (no wrong answers in this room)
+    if (wrongAnswersThisRoom === 0) {
+      const newPerfectRooms = perfectRoomsThisGame + 1;
+      setPerfectRoomsThisGame(newPerfectRooms);
+      const { newAchievements } = updateStats({ perfectRooms: newPerfectRooms });
+      if (newAchievements.length > 0) {
+        playSound('achievement');
+        setUnlockedAchievement(newAchievements[0]);
+      }
+    }
+    setWrongAnswersThisRoom(0); // Reset for next room
+    
     if (currentRoomIndex >= 4) {
       // Finished all rooms!
+      playSound('victory');
       setIsCelebrating(true);
       sendRoomCompleted(5);
+      
+      // Calculate rewards
+      const rewards = calculateRewards(true, score, combo, perfectRoomsThisGame, 5);
+      if (rewards.length > 0) {
+        grantRewards(rewards);
+        setGameRewards(rewards);
+      }
+      
+      // Update achievement stats
+      const { newAchievements } = updateStats({
+        totalGames: 1,
+        totalEscapes: 1,
+        totalQuestions: questionsAnswered,
+        correctAnswers: correctAnswers,
+        totalScore: score,
+      });
+      
+      // Check for no-hints achievement
+      if (hintsUsedThisGame === 0) {
+        const noHintsAchievement = unlockAchievement('no-hints');
+        if (noHintsAchievement) {
+          setTimeout(() => {
+            playSound('achievement');
+            setUnlockedAchievement(noHintsAchievement);
+          }, 2000);
+        }
+      }
+      
+      if (newAchievements.length > 0) {
+        setTimeout(() => {
+          playSound('achievement');
+          setUnlockedAchievement(newAchievements[0]);
+        }, 3000);
+      }
     } else {
       // Move to next room
       setIsTransitioning(true);
@@ -415,6 +564,15 @@ export default function Home() {
     const timeRemaining = QUESTION_TIME_LIMIT > 0 ? Math.max(0, QUESTION_TIME_LIMIT - timeTaken) : 0;
     const speedBonus = QUESTION_TIME_LIMIT > 0 ? Math.floor(timeRemaining * 5) : 0;
     
+    // Check for "last second" achievement (answered with <1 second left)
+    if (isCorrect && QUESTION_TIME_LIMIT > 0 && timeRemaining > 0 && timeRemaining < 1) {
+      const achievement = unlockAchievement('last-second');
+      if (achievement) {
+        playSound('achievement');
+        setUnlockedAchievement(achievement);
+      }
+    }
+    
     // Show feedback immediately
     setSelectedAnswer(answerIndex);
     setIsAnswerCorrect(isCorrect);
@@ -426,14 +584,35 @@ export default function Home() {
     }
     
     if (isCorrect) {
+      // Play correct sound
+      playSound('correct');
+      
       // Update combo (only if enabled)
       const newCombo = currentSettings.comboEnabled ? combo + 1 : 1;
-      if (currentSettings.comboEnabled) setCombo(newCombo);
+      if (currentSettings.comboEnabled) {
+        setCombo(newCombo);
+        // Check combo achievements
+        if (newCombo >= 3) playSound('combo');
+        
+        // Update achievement stats for max combo
+        const { newAchievements } = updateStats({ maxCombo: Math.max(newCombo) });
+        if (newAchievements.length > 0) {
+          playSound('achievement');
+          setUnlockedAchievement(newAchievements[0]);
+        }
+      }
       
       // Calculate multiplier based on combo
-      const multiplier = currentSettings.comboEnabled 
+      let multiplier = currentSettings.comboEnabled 
         ? (newCombo >= 5 ? 3 : newCombo >= 3 ? 2 : newCombo >= 2 ? 1.5 : 1)
         : 1;
+      
+      // Apply double points power-up
+      if (doublePointsActive) {
+        multiplier *= 2;
+        setDoublePointsActive(false);
+        setActiveEffects(prev => prev.filter(e => e !== 'doublePoints'));
+      }
       
       // Calculate points: base + no-hint bonus + speed bonus, then multiply
       const basePoints = currentSettings.basePoints;
@@ -445,6 +624,15 @@ export default function Home() {
       setScore(newScore);
       setCompletedItems(prev => [...prev, activeItem.id]);
       sendItemCompleted(activeItem.id, newScore);
+      
+      // Check for fast answer (under 5 seconds) for achievement tracking
+      if (timeTaken < 5) {
+        const { newAchievements } = updateStats({ fastAnswers: 1 });
+        if (newAchievements.length > 0 && !unlockedAchievement) {
+          playSound('achievement');
+          setUnlockedAchievement(newAchievements[0]);
+        }
+      }
       
       // Show visual effects
       setShowConfetti(true);
@@ -477,8 +665,25 @@ export default function Home() {
         setQuestionStartTime(null);
       }, 1500);
     } else {
+      // Play wrong sound
+      playSound('wrong');
+      setWrongAnswersThisRoom(prev => prev + 1);
+      
       // Reset combo on wrong answer
       if (currentSettings.comboEnabled) setCombo(0);
+      
+      // Check for shield power-up
+      if (shieldActive) {
+        setShieldActive(false);
+        setActiveEffects(prev => prev.filter(e => e !== 'shield'));
+        // Shield absorbed the wrong answer - don't count it
+        setTimeout(() => {
+          setSelectedAnswer(null);
+          setShowQuizResult(false);
+          setEncouragingMessage('');
+        }, 1500);
+        return;
+      }
       
       // In practice mode, don't lose lives
       if (gameSettings.practiceMode) {
@@ -495,6 +700,7 @@ export default function Home() {
 
         if (newWrong >= maxWrongAnswers) {
           // Show ejection after feedback
+          playSound('ejection');
           setTimeout(() => {
             setActiveQuestion(null);
             setActiveItem(null);
@@ -1090,15 +1296,47 @@ export default function Home() {
                 )}
               </div>
 
+              {/* Power-ups bar */}
+              {!showQuizResult && (
+                <div className="mb-3 hidden md:block">
+                  <PowerUpsBar
+                    onUsePowerUp={handleUsePowerUp}
+                    disabled={showQuizResult}
+                    activeEffects={activeEffects}
+                  />
+                </div>
+              )}
+
               {/* Timer - only shown when timer is enabled */}
-              {QUESTION_TIME_LIMIT > 0 && !showQuizResult && (
+              {QUESTION_TIME_LIMIT > 0 && !showQuizResult && !timeFreezeActive && (
                 <div className="mb-3">
                   <QuestionTimer
                     duration={QUESTION_TIME_LIMIT}
-                    isActive={!!activeQuestion && !showQuizResult}
+                    isActive={!!activeQuestion && !showQuizResult && !timeFreezeActive}
                     onTimeUp={handleTimeUp}
-                    isPaused={showQuizResult}
+                    isPaused={showQuizResult || timeFreezeActive}
                   />
+                </div>
+              )}
+
+              {/* Time Freeze indicator */}
+              {timeFreezeActive && !showQuizResult && (
+                <div className="mb-3 p-2 bg-cyan-500/20 border border-cyan-500/50 rounded-lg text-center animate-pulse">
+                  <span className="text-cyan-400 text-sm font-bold">⏸️ TIME FROZEN! (15s)</span>
+                </div>
+              )}
+
+              {/* Shield indicator */}
+              {shieldActive && !showQuizResult && (
+                <div className="mb-3 p-2 bg-blue-500/20 border border-blue-500/50 rounded-lg text-center">
+                  <span className="text-blue-400 text-sm font-bold">🛡️ Shield Active - Next wrong answer protected!</span>
+                </div>
+              )}
+
+              {/* Double Points indicator */}
+              {doublePointsActive && !showQuizResult && (
+                <div className="mb-3 p-2 bg-purple-500/20 border border-purple-500/50 rounded-lg text-center animate-pulse">
+                  <span className="text-purple-400 text-sm font-bold">✨ 2x POINTS on this question!</span>
                 </div>
               )}
 
@@ -1219,7 +1457,13 @@ export default function Home() {
               {!showQuizResult && (
                 <div className="border-t border-slate-700 pt-3 md:pt-4">
                   <button
-                    onClick={() => setShowingHint(!showingHint)}
+                    onClick={() => {
+                      if (!showingHint) {
+                        setHintsUsedThisGame(prev => prev + 1);
+                        playSound('click');
+                      }
+                      setShowingHint(!showingHint);
+                    }}
                     className="flex items-center gap-2 text-amber-400 active:text-amber-300 transition-colors w-full justify-center md:justify-start p-2 md:p-0 rounded-lg md:rounded-none bg-amber-500/10 md:bg-transparent"
                   >
                     <span className="text-lg md:text-xl">💡</span>
@@ -1395,7 +1639,30 @@ export default function Home() {
             direction: 'right',
             score: p.id === playerId ? score : p.score,
           }))}
-          onComplete={handleVictoryComplete}
+          onComplete={() => {
+            handleVictoryComplete();
+            // Show rewards after victory
+            if (gameRewards.length > 0) {
+              setTimeout(() => setShowRewardsModal(true), 500);
+            }
+          }}
+        />
+      )}
+
+      {/* Achievement Notification */}
+      <AchievementNotification
+        achievement={unlockedAchievement}
+        onClose={() => setUnlockedAchievement(null)}
+      />
+
+      {/* Rewards Modal */}
+      {showRewardsModal && (
+        <RewardsModal
+          rewards={gameRewards}
+          onClose={() => {
+            setShowRewardsModal(false);
+            setGameRewards([]);
+          }}
         />
       )}
 
